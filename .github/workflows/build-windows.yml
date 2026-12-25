@@ -29,13 +29,13 @@ on:
       - "discovery-motion.py"
       - "own-interface.py"
       - "fix-persistent-session.ps1"
+      - "fix-settings-retention.ps1"
       - "fix-library-live-z-impact.ps1"
       - "import-macro-files.ps1"
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
       - "release-safety.ps1"
       - "rebrand-tempo.ps1"
-      - "sfx/tempo-impact-*.b64"
       - "README.md"
       - "THIRD-PARTY-NOTICES.md"
       - "ORIGINALITY-ROADMAP.md"
@@ -225,9 +225,13 @@ jobs:
           if (!$gui.Contains($newBoardTest)) { throw "Keyboard/mouse board test fix was not applied." }
           [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
 
-      - name: Add live Your Macros keyboard and synchronized T impact sound
+      - name: Keep the original synthesized punch SFX synchronized to T animation
         shell: pwsh
         run: ./fix-library-live-z-impact.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Preserve local settings after session re-checks
+        shell: pwsh
+        run: ./fix-settings-retention.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Add macro file import and reduce visualizer redraw load
         shell: pwsh
