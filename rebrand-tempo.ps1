@@ -114,73 +114,28 @@ $sound = Read-Utf8 $soundPath
 $sound = $sound.Replace("zyro_entry", "tempo_entry").Replace("zyro_impact", "tempo_impact")
 $sound = $sound.Replace("signature Z-entry", "signature T-entry").Replace("Z pieces meet", "T pieces meet")
 
-# Assemble the full music-reduced SFX from small repository parts.
-$sfxDirectory = Join-Path $PSScriptRoot "sfx"
-$sfxParts = @(Get-ChildItem -LiteralPath $sfxDirectory -Filter "tempo-impact-*.b64" -File | Sort-Object Name)
-if ($sfxParts.Count -ne 4) { throw "Expected the four complete Tempo SFX audio parts." }
-$encodedAudio = ($sfxParts | ForEach-Object { [IO.File]::ReadAllText($_.FullName).Trim() }) -join ""
-if ($encodedAudio.Length -ne 7212) { throw "Tempo SFX audio parts have an unexpected combined length." }
-try { $audioBytes = [Convert]::FromBase64String($encodedAudio) } catch { throw "Tempo SFX audio parts could not be decoded: $_" }
-if ($audioBytes.Length -ne 5408 -or $audioBytes[0] -ne 0x49 -or $audioBytes[1] -ne 0x44 -or $audioBytes[2] -ne 0x33) {
-    throw "The complete Tempo SFX asset failed its MP3 size/header check."
+# Keep the original locally synthesized punch/impact cue from fix-library-live-z-impact.ps1.
+# The T animation plays that short cue only at its original impact keyframe.
+if (!$sound.Contains("pub fn tempo_impact()") -or !$sound.Contains("rodio::buffer::SamplesBuffer::new(1, RATE, samples)")) {
+    throw "The original synthesized punch SFX was not retained."
 }
-$assetsDirectory = Join-Path $root "assets"
-New-Item -ItemType Directory -Force -Path $assetsDirectory | Out-Null
-[IO.File]::WriteAllBytes((Join-Path $assetsDirectory "tempo-impact.mp3"), $audioBytes)
-$impactPattern = '(?ms)^pub fn tempo_impact\(\) \{.*?^\}'
-$impactRegex = [regex]::new($impactPattern)
-if ($impactRegex.Matches($sound).Count -ne 1) { throw "Could not safely find the T intro sound function." }
-$impactFunction = @'
-/// Full-length music-reduced sound effect, played from the start of the T animation.
-pub fn tempo_impact() {
-    if !ENABLED.load(Ordering::Relaxed) { return; }
-    let master = f32::from_bits(MASTER.load(Ordering::Relaxed));
-    let ui = f32::from_bits(UI.load(Ordering::Relaxed));
-    let gain = (master * ui * 0.64).clamp(0.0, 0.48);
-    if gain <= 0.001 { return; }
-    std::thread::spawn(move || {
-        let Ok((_stream, handle)) = OutputStream::try_default() else { return };
-        let Ok(sink) = Sink::try_new(&handle) else { return };
-        let audio: &'static [u8] = include_bytes!("../assets/tempo-impact.mp3");
-        let Ok(source) = rodio::Decoder::new(std::io::Cursor::new(audio)) else { return };
-        sink.append(source.amplify(gain));
-        sink.sleep_until_end();
-    });
-}
-'@
-$sound = $impactRegex.Replace($sound, $impactFunction.TrimEnd(), 1)
-$sound = $sound.Replace("Original synthesized Tempo UI sounds. All sounds are generated at runtime; no third-party audio assets.", "Tempo UI sounds with a full-length, music-reduced T intro effect embedded.")
 Write-Utf8 $soundPath $sound
+
+$obsoleteImpactAsset = Join-Path $root "assets/tempo-impact.mp3"
+if (Test-Path -LiteralPath $obsoleteImpactAsset) {
+    Remove-Item -LiteralPath $obsoleteImpactAsset -Force
+}
 
 $widgetsPath = Join-Path $src "widgets.rs"
 $widgets = Read-Utf8 $widgetsPath
 $widgets = $widgets.Replace("four Z pieces", "four T pieces").Replace("Z pieces", "T pieces").Replace("Z-piece", "T-piece")
-
-# Keep all T styles on the same 1.90-second landing so the full SFX ends on impact.
-$widgets = $widgets.Replace('pub const MOVE: (f32, f32) = (0.2, 1.75);', 'pub const MOVE: (f32, f32) = (0.2, 1.90);')
-$landingPattern = '(?ms)fn landing\(self\) -> f32 \{\s*if self\.style == IntroStyle::V1 \{ MOVE\.1 \} else \{ MOVE\.1 - 0\.2 - roll\(self\.seed\) \* 0\.2 \}\s*\}'
-$landingRegex = [regex]::new($landingPattern)
-if ($landingRegex.Matches($widgets).Count -eq 1) {
-    $widgets = $landingRegex.Replace($widgets, 'fn landing(self) -> f32 { MOVE.1 }', 1)
-} elseif (!$widgets.Contains('fn landing(self) -> f32 { MOVE.1 }')) {
-    throw "Could not synchronize every T animation style to the full SFX."
-}
-if (!$widgets.Contains('pub const MOVE: (f32, f32) = (0.2, 1.90);')) {
-    throw "The T animation flight duration was not updated to match the full SFX."
-}
 
 Write-Utf8 $widgetsPath $widgets
 
 $guiPath = Join-Path $src "gui.rs"
 $gui = Read-Utf8 $guiPath
 $gui = $gui.Replace("sound::zyro_entry()", "sound::tempo_entry()").Replace("sound::zyro_impact()", "sound::tempo_impact()")
-# Start the full cue with the T animation, and let the page wait for its final hit.
-$gui = $gui.Replace("into >= self.intro_style.impact_time()", "into >= 0.0")
-$gui = $gui.Replace("t >= self.intro_style.impact_time()", "t >= 0.0")
-$gui = $gui.Replace("const PAGE_INTRO: f32 = MOVE.1 + 0.55;", "const PAGE_INTRO: f32 = MOVE.1 + 0.70;")
-if (!$gui.Contains("into >= 0.0") -or !$gui.Contains("t >= 0.0") -or !$gui.Contains("const PAGE_INTRO: f32 = MOVE.1 + 0.70;")) {
-    throw "The complete T sound was not synchronized to both intro animations."
-}
+# Keep the original short punch cue on the T animation's impact keyframe; do not start a replacement sound at logo entry.
 # The logo texture remains stored under its existing internal field name.
 $gui = $gui.Replace("self.tempo.get_or_insert_with(mark)", "self.zyroflow.get_or_insert_with(mark)")
 if ($gui.Contains("self.tempo.get_or_insert_with(mark)")) { throw "Tempo logo texture field rename was not reconciled." }
