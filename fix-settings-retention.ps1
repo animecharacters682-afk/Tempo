@@ -203,61 +203,29 @@ $newStatusExpiry = @'
 '@
 $gui = Replace-Exactly $gui $oldStatusExpiry $newStatusExpiry "Authorization expiry settings retention"
 
-$oldPublishedExpiry = @'
-                Reply::Published(Err(Failed::LoggedOut)) | Reply::Changed(Err(Failed::LoggedOut)) | Reply::Named(Err(Failed::LoggedOut)) => {
-                    self.save_active_account_preferences();
-                    if self.saved.login.take().is_some() {
-                        *self.session_token.lock().unwrap() = None;
-                        crate::credentials::clear();
-                        self.saved.settings.clear();
-                        self.saved.settings_owner.clear();
-                        self.read_settings();
-                        self.sync();
-                        if self.page != Page::Settings { self.open(ctx, Page::Settings); }
-                        self.say(ctx, "Your Tempo authorization expired. Generate a new code in #macro-code.", true);
-                    }
-                }
-'@
-$newPublishedExpiry = @'
-                Reply::Published(Err(Failed::LoggedOut)) | Reply::Changed(Err(Failed::LoggedOut)) | Reply::Named(Err(Failed::LoggedOut)) => {
-                    self.save_active_account_preferences();
-                    if self.saved.login.take().is_some() {
-                        *self.session_token.lock().unwrap() = None;
-                        crate::credentials::clear();
-                        self.sync();
-                        if self.page != Page::Settings { self.open(ctx, Page::Settings); }
-                        self.say(ctx, "Your Tempo authorization expired. Your local Rivals settings are kept for the same account.", true);
-                    }
-                }
-'@
-$gui = Replace-Exactly $gui $oldPublishedExpiry $newPublishedExpiry "Discovery session expiry settings retention"
+function Preserve-SettingsOnLoggedOutBranch([string]$Source, [string]$StartMarker, [string]$EndMarker, [string]$Label) {
+    $startAt = $Source.IndexOf($StartMarker)
+    if ($startAt -lt 0) { throw "Could not find $Label." }
+    $endAt = $Source.IndexOf($EndMarker, $startAt + $StartMarker.Length)
+    if ($endAt -lt 0) { throw "Could not bound $Label." }
+    $branch = $Source.Substring($startAt, $endAt - $startAt)
+    $updatedBranch = [regex]::Replace($branch, '(?m)^[ \t]*self\.saved\.settings\.clear\(\);\r?\n', '')
+    $updatedBranch = [regex]::Replace($updatedBranch, '(?m)^[ \t]*self\.saved\.settings_owner\.clear\(\);\r?\n', '')
+    $updatedBranch = [regex]::Replace($updatedBranch, '(?m)^[ \t]*self\.read_settings\(\);\r?\n', '')
+    $updatedBranch = $updatedBranch.Replace(
+        'Your Tempo authorization expired. Generate a new code in #macro-code.',
+        'Your Tempo authorization expired. Your local Rivals settings are kept for the same account.'
+    )
+    if ($updatedBranch -eq $branch) {
+        if ($branch.Contains('Your local Rivals settings are kept for the same account.')) { return $Source }
+        throw "No settings-clearing instructions were found in $Label."
+    }
+    return $Source.Substring(0, $startAt) + $updatedBranch + $Source.Substring($endAt)
+}
 
-$oldRemovedExpiry = @'
-                Reply::Removed(_, _, Err(Failed::LoggedOut)) => {
-                    self.save_active_account_preferences();
-                    self.saved.login = None;
-                    *self.session_token.lock().unwrap() = None;
-                    crate::credentials::clear();
-                    self.saved.settings.clear();
-                    self.saved.settings_owner.clear();
-                    self.read_settings();
-                    self.sync();
-                    if self.page != Page::Settings { self.open(ctx, Page::Settings); }
-                    self.say(ctx, "Your Tempo authorization expired. Generate a new code in #macro-code.", true);
-                }
-'@
-$newRemovedExpiry = @'
-                Reply::Removed(_, _, Err(Failed::LoggedOut)) => {
-                    self.save_active_account_preferences();
-                    self.saved.login = None;
-                    *self.session_token.lock().unwrap() = None;
-                    crate::credentials::clear();
-                    self.sync();
-                    if self.page != Page::Settings { self.open(ctx, Page::Settings); }
-                    self.say(ctx, "Your Tempo authorization expired. Your local Rivals settings are kept for the same account.", true);
-                }
-'@
-$gui = Replace-Exactly $gui $oldRemovedExpiry $newRemovedExpiry "Removed-macro session expiry settings retention"
+$gui = Preserve-SettingsOnLoggedOutBranch $gui "Reply::Published(Err(Failed::LoggedOut))" "Reply::Published(Err(why))" "Discovery publish/change authorization expiry"
+
+$gui = Preserve-SettingsOnLoggedOutBranch $gui "Reply::Removed(_, _, Err(Failed::LoggedOut))" "Reply::Removed(_, _, Err(why))" "Macro removal authorization expiry"
 
 # Persist the complete Saved record on the existing 3-second autosave, not only account preferences.
 $oldAutosave = @'
