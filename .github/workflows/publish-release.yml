@@ -88,12 +88,14 @@ jobs:
           exit 0
 
       - name: Download Windows package
+        if: ${{ steps.builds.outputs.source_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.builds.outputs.windows_run_id }}
         run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/windows
 
       - name: Download macOS and Linux packages
+        if: ${{ steps.builds.outputs.source_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.builds.outputs.mac_linux_run_id }}
@@ -103,6 +105,7 @@ jobs:
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-linux-x86_64" --dir dist/linux
 
       - name: Verify packages and generate checksums
+        if: ${{ steps.builds.outputs.source_sha != '' }}
         id: packages
         run: |
           set -euo pipefail
@@ -118,6 +121,7 @@ jobs:
           cat dist/assets/SHA256SUMS.txt
 
       - name: Prepare release notes
+        if: ${{ steps.builds.outputs.source_sha != '' }}
         run: |
           cat > dist/assets/RELEASE-NOTES.md <<'EOF'
           ## Tempo 1.00
@@ -144,6 +148,7 @@ jobs:
           EOF
 
       - name: Publish GitHub Release
+        if: ${{ steps.builds.outputs.source_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.builds.outputs.source_sha }}
