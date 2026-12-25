@@ -1,6 +1,10 @@
 name: Publish Tempo 1.00 (Windows)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-release.yml"
   workflow_run:
     workflows:
       - Build Tempo 1.00 for Windows
@@ -12,28 +16,45 @@ permissions:
   contents: write
 
 concurrency:
-  group: tempo-release-windows-${{ github.event.workflow_run.head_sha }}
+  group: tempo-release-windows-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Verify successful Windows build and artifact
+      - name: Find the latest successful Windows 1.00 package
         id: build
         uses: actions/github-script@v7
         with:
           script: |
-            const run = context.payload.workflow_run;
-            if (run.conclusion !== "success" || run.head_branch !== "main" || run.event !== "push") {
-              core.setFailed("The Windows release build must be a successful push build on main.");
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            let run = context.eventName === "workflow_run"
+              ? context.payload.workflow_run
+              : null;
+
+            if (!run) {
+              const runs = await github.paginate(
+                github.rest.actions.listWorkflowRuns,
+                { owner, repo, workflow_id: 467678323, branch: "main", per_page: 100 }
+              );
+              run = runs.find(item =>
+                item.head_branch === "main" &&
+                item.event === "push" &&
+                item.conclusion === "success"
+              );
+            }
+
+            if (!run || run.conclusion !== "success" || run.head_branch !== "main" || run.event !== "push") {
+              core.setFailed("No successful Windows release build is available on main.");
               return;
             }
 
             const { data } = await github.rest.actions.listWorkflowRunArtifacts({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
+              owner,
+              repo,
               run_id: run.id,
               per_page: 100
             });
@@ -48,7 +69,7 @@ jobs:
 
             core.setOutput("run_id", String(run.id));
             core.setOutput("source_sha", run.head_sha);
-            core.info("Windows release package verified for " + run.head_sha);
+            core.info("Verified Windows release artifact from run " + run.id + " at " + run.head_sha);
 
       - name: Download Windows package
         if: ${{ steps.build.outputs.source_sha != '' }}
@@ -62,7 +83,6 @@ jobs:
 
       - name: Verify package and generate checksum
         if: ${{ steps.build.outputs.source_sha != '' }}
-        id: package
         run: |
           set -euo pipefail
           mapfile -t PACKAGES < <(find dist/windows -maxdepth 2 -type f -name '*.zip' | sort)
@@ -108,8 +128,8 @@ jobs:
           set -euo pipefail
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $TAG already exists; refusing to overwrite it."
-            exit 1
+            echo "Release $TAG already exists; leaving it unchanged."
+            exit 0
           fi
 
           TAG_DATA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>/dev/null || true)"
