@@ -11,12 +11,15 @@ $crlf = [string][char]13 + [char]10
 $lf = [string][char]10
 
 function Replace-Exactly([string]$Source, [string]$Old, [string]$New, [string]$Label) {
-    $oldText = $Old.TrimEnd()
-    $newText = $New.TrimEnd()
-    $count = [regex]::Matches($Source, [regex]::Escape($oldText)).Count
-    if ($count -eq 1) { return $Source.Replace($oldText, $newText) }
-    if ($count -eq 0 -and $Source.Contains($newText)) { return $Source }
-    throw "$Label did not match the expected source exactly once (found $count)."
+    # The build source archive and PowerShell here-strings may use different line endings.
+    # Normalize source and snippets before matching to avoid false misses on Windows.
+    $normalizedSource = $Source.Replace($crlf, $lf).Replace($([char]13), $lf)
+    $oldText = $Old.Trim().Replace($crlf, $lf).Replace($([char]13), $lf)
+    $newText = $New.Trim().Replace($crlf, $lf).Replace($([char]13), $lf)
+    $count = [regex]::Matches($normalizedSource, [regex]::Escape($oldText)).Count
+    if ($count -eq 1) { return $normalizedSource.Replace($oldText, $newText) }
+    if ($count -eq 0 -and $normalizedSource.Contains($newText)) { return $normalizedSource }
+    throw "$Label did not match the expected source exactly once after line-ending normalization (found $count)."
 }
 
 # An authenticated status payload must explicitly report true/false authorization.
