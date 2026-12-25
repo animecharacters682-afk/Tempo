@@ -1,4 +1,4 @@
-name: Build ZyroFlow for Windows
+name: Build Tempo for Windows
 
 on:
   workflow_dispatch:
@@ -33,6 +33,7 @@ on:
       - "import-macro-files.ps1"
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
+      - "rebrand-tempo.ps1"
       - "README.md"
       - "THIRD-PARTY-NOTICES.md"
       - "ORIGINALITY-ROADMAP.md"
@@ -174,7 +175,7 @@ jobs:
         shell: pwsh
         run: ./apply-smart-enhancements.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply Macro Studio live input visualizer and ZyroFlow Z entry
+      - name: Apply Macro Studio live input visualizer and ZyroFlow T entry
         shell: pwsh
         run: |
           $encoded = [IO.File]::ReadAllText("macro-studio-live.patch.gz.b64").Trim()
@@ -222,7 +223,7 @@ jobs:
           if (!$gui.Contains($newBoardTest)) { throw "Keyboard/mouse board test fix was not applied." }
           [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
 
-      - name: Add live Your Macros keyboard and synchronized Z impact sound
+      - name: Add live Your Macros keyboard and synchronized T impact sound
         shell: pwsh
         run: ./fix-library-live-z-impact.ps1 -ProjectPath workspace/ZyroFlow
 
@@ -237,6 +238,10 @@ jobs:
       - name: Make idle UI event-driven to reduce CPU usage
         shell: pwsh
         run: ./low-cpu-idle.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply Tempo branding and T logo
+        shell: pwsh
+        run: ./rebrand-tempo.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Run originality and license review gate
         run: python originality_check.py --project workspace/ZyroFlow --repo-root . --output originality-review.md
@@ -292,7 +297,7 @@ jobs:
           if (!(Test-Path $binary)) { throw "The release executable is missing." }
           $versionOutput = (& $binary --version 2>&1 | Out-String).Trim()
           Write-Host "Version response: $versionOutput"
-          if ($versionOutput -ne "zyroflow 1.0.0") {
+          if ($versionOutput -ne "tempo 1.0.0") {
             throw "Expected the release executable to report zyroflow 1.0.0, but received: $versionOutput"
           }
 
