@@ -80,9 +80,32 @@ jobs:
               return;
             }
 
+            // Point the release tag at current main. The tested application build must be
+            // an ancestor, and any commits after it may change workflow files only.
+            const mainRef = await github.rest.git.getRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: "heads/main"
+            });
+            const releaseTarget = mainRef.data.object.sha;
+            const comparison = await github.rest.repos.compareCommits({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              base: run.head_sha,
+              head: releaseTarget
+            });
+            const onlyWorkflowChanges = (comparison.data.files || []).every(file =>
+              file.filename.startsWith(".github/workflows/")
+            );
+            if (!["ahead", "identical"].includes(comparison.data.status) || !onlyWorkflowChanges) {
+              core.setFailed("Refusing to publish: main contains application changes not covered by this Windows build.");
+              return;
+            }
+
             core.setOutput("run_id", String(run.id));
             core.setOutput("source_sha", run.head_sha);
-            core.info("Verified build " + run.id + " at " + run.head_sha);
+            core.setOutput("target_sha", releaseTarget);
+            core.info("Verified build " + run.id + " at " + run.head_sha + "; release tag target " + releaseTarget);
 
       - name: Download Windows build package
         env:
@@ -147,7 +170,7 @@ jobs:
       - name: Replace the public 1.00 release with the verified EXE-only build
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.build.outputs.source_sha }}
+          SOURCE_SHA: ${{ steps.build.outputs.target_sha }}
           TAG: v1.0.0
         run: |
           set -euo pipefail
