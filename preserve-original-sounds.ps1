@@ -36,6 +36,17 @@ if ($entryCallCount -eq 1) {
     throw "Could not safely restore the original page-open behavior."
 }
 
+# Remove only the newly-added five-note entry function; the impact/punch function is kept below.
+$entryFunctionPattern = '(?ms)^///[^\r\n]*signature Z-entry cue[^\r\n]*\r?\n^pub fn zyro_entry\(\) \{\r?\n.*?^\}\r?\n?'
+$entryFunctionCount = [regex]::Matches($sound, $entryFunctionPattern).Count
+if ($entryFunctionCount -eq 1) {
+    $sound = [regex]::Replace($sound, $entryFunctionPattern, '', 1)
+} elseif ($entryFunctionCount -gt 1) {
+    throw "Found multiple new entry-sound functions; refusing to edit ambiguous audio code."
+} elseif ($sound.Contains("pub fn zyro_entry()")) {
+    throw "Found an unexpected entry-sound function shape."
+}
+
 # Add one-shot state so the punch cue fires once, exactly when the logo pieces land.
 if (!$gui.Contains("opening_sound_played: bool")) {
     $field = "    opening_since: Option<f64>,"
@@ -61,12 +72,14 @@ if (!$gui.Contains("intro_sound_played: false,")) {
 $introMarker = "        let into = (now - self.opening_since?).max(0.0) as f32;"
 if (!$gui.Contains("self.intro_style.impact_time()")) {
     if (!$gui.Contains($introMarker)) { throw "Could not locate the logo animation clock." }
-    $gui = $gui.Replace($introMarker, ($introMarker, @(
+    $impactLines = @(
+        $introMarker
         "        if !self.opening_sound_played && self.ready() && !calm() && into >= self.intro_style.impact_time() {"
         "            sound::tempo_impact();"
         "            self.opening_sound_played = true;"
         "        }"
-    ) -join $nl) -join $nl)
+    )
+    $gui = $gui.Replace($introMarker, ($impactLines -join $nl))
 }
 if (!$gui.Contains("sound::tempo_impact();")) { throw "The page-entry punch cue was not connected." }
 
