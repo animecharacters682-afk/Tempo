@@ -147,6 +147,53 @@ if ($gui.Contains("self.tempo.get_or_insert_with(mark)")) { throw "Tempo logo te
 $gui = $gui.Replace("Z page-entry intro", "T page-entry intro").Replace("Z-entry", "T-entry")
 # The saved macro import action stays neutral; the new extension is offered alongside legacy formats.
 $gui = $gui.Replace('add_filter("Macro files", &["lore"])', 'add_filter("Macro files", &["tempo", "lore", "zyroflow"])')
+
+# Final sidebar layout pass: place the dashboard under the macro switch and make the rail scroll.
+$railStart = $gui.IndexOf("    fn workspace_rail(")
+$railEnd = $gui.IndexOf("    fn top_navigation(", $railStart)
+if ($railStart -lt 0 -or $railEnd -lt 0) { throw "Could not locate the final workspace rail for Owner Dashboard placement." }
+$rail = $gui.Substring($railStart, $railEnd - $railStart)
+$ownerButton = '            self.workspace_rail_item(ui, Page::Owner, Icon::Info, "Owner dashboard", "owner");'
+$bottomUpStart = $rail.IndexOf("        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {")
+if ($bottomUpStart -lt 0) { throw "Could not locate the workspace rail's pinned footer." }
+
+# Remove the old dashboard row above the playback toggle, but keep the OWNER heading.
+$oldOwnerIndex = $rail.IndexOf($ownerButton)
+if ($oldOwnerIndex -ge 0 -and $oldOwnerIndex -lt $bottomUpStart) {
+    $rail = $rail.Remove($oldOwnerIndex, $ownerButton.Length)
+    $bottomUpStart = $rail.IndexOf("        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {")
+}
+$footer = $rail.Substring($bottomUpStart)
+if (!$footer.Contains($ownerButton)) {
+    $accountEnd = [regex]::Match($footer, '(?m)^ {16}self\.account_at\(ui, account, true\);\r?\n^ {12}\}')
+    if (!$accountEnd.Success) { throw "Could not find the sidebar account card to anchor the Owner Dashboard link." }
+    $ownerRow = [Environment]::NewLine + @'
+            if self.owner_access() {
+                ui.add_space(8.0);
+                self.workspace_rail_item(ui, Page::Owner, Icon::Info, "Owner dashboard", "owner");
+            }
+'@
+    $footer = $footer.Insert($accountEnd.Index + $accountEnd.Length, $ownerRow)
+    $rail = $rail.Substring(0, $bottomUpStart) + $footer
+}
+$gui = $gui.Substring(0, $railStart) + $rail + $gui.Substring($railEnd)
+
+$oldSidebarShow = '.show(ctx, |ui| self.workspace_rail(ui, t, status.macros_disabled));'
+$newSidebarShow = @'
+.show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("tempo-owner-sidebar-scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.workspace_rail(ui, t, status.macros_disabled));
+            });
+'@
+if ($gui.Contains($oldSidebarShow)) {
+    $gui = $gui.Replace($oldSidebarShow, $newSidebarShow.Trim())
+} elseif (!$gui.Contains('tempo-owner-sidebar-scroll')) {
+    throw "Could not locate the left sidebar panel to make it scrollable."
+}
+
+
 Write-Utf8 $guiPath $gui
 
 # The separate import patch inserts the picker before this branding stage, so apply the same filter there.
