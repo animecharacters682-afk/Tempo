@@ -89,7 +89,21 @@ Get-ChildItem -LiteralPath $src -Filter "*.rs" -Recurse -File | ForEach-Object {
             '(r"Software\Classes\.tempo", "Tempo.macro"),' + [Environment]::NewLine +
             '        (r"Software\Classes\.zyroflow", "Tempo.macro"),')
         $text = $text.Replace('["tempo","lore"]', '["tempo","lore","zyroflow"]')
-        $text = $text.Replace('<glob pattern=\"*.tempo\"/>', '<glob pattern=\"*.tempo\"/><glob pattern=\"*.zyroflow\"/>')
+        # Preserve the original MIME identity while advertising every supported macro extension.
+        $text = $text.Replace("application/x-tempo", "application/x-zyroflow")
+        $globPattern = '<glob pattern=\\?"\*\.tempo\\?"/>\s*<glob pattern=\\?"\*\.lore\\?"/>'
+        $globMatch = [regex]::Match($text, $globPattern)
+        if ($globMatch.Success) {
+            $escape = if ($globMatch.Value.Contains('\')) { '\' } else { '' }
+            $quote = [string][char]34
+            $open = '<glob pattern=' + $escape + $quote
+            $close = $escape + $quote + '/>'
+            $replacement = $open + '*.tempo' + $close + $open + '*.zyroflow' + $close + $open + '*.lore' + $close
+            $text = $text.Remove($globMatch.Index, $globMatch.Length).Insert($globMatch.Index, $replacement)
+        }
+        if (!$text.Contains('application/x-zyroflow') -or !$text.Contains('*.zyroflow')) {
+            throw "Could not preserve Tempo's legacy Linux macro MIME registration."
+        }
     }
     Write-Utf8 $path $text
 }
