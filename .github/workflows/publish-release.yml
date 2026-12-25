@@ -62,15 +62,15 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t PACKAGES < <(find dist/package -maxdepth 2 -type f -name '*.zip' | sort)
-          if [[ "\${#PACKAGES[@]}" -ne 1 ]]; then
-            echo "::error::Expected one verified Windows build ZIP; found \${#PACKAGES[@]}."
+          if [[ "${#PACKAGES[@]}" -ne 1 ]]; then
+            echo "::error::Expected one verified Windows build ZIP; found ${#PACKAGES[@]}."
             find dist/package -type f -print
             exit 1
           fi
 
-          unzip -t "\${PACKAGES[0]}"
+          unzip -t "${PACKAGES[0]}"
           mkdir -p dist/unpacked
-          unzip -q "\${PACKAGES[0]}" -d dist/unpacked
+          unzip -q "${PACKAGES[0]}" -d dist/unpacked
 
           test -s dist/unpacked/Tempo.exe
           for notice in LICENSE.txt THIRD-PARTY-NOTICES.txt SOURCE-AND-UPSTREAM-NOTICES.txt READ-ME-FIRST.txt; do
@@ -124,16 +124,16 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
           fi
 
-          gh release create "$TAG" \\
-            dist/release/Tempo.exe \\
-            dist/release/LICENSE.txt \\
-            dist/release/THIRD-PARTY-NOTICES.txt \\
-            dist/release/SOURCE-AND-UPSTREAM-NOTICES.txt \\
-            dist/release/READ-ME-FIRST.txt \\
-            dist/release/SHA256SUMS.txt \\
-            dist/release/RELEASE-NOTES.md \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --target "$SOURCE_SHA" \\
-            --title "Tempo 1.00 — Windows x64" \\
-            --notes-file dist/release/RELEASE-NOTES.md \\
+          gh release create "$TAG" \
+            dist/release/Tempo.exe \
+            dist/release/LICENSE.txt \
+            dist/release/THIRD-PARTY-NOTICES.txt \
+            dist/release/SOURCE-AND-UPSTREAM-NOTICES.txt \
+            dist/release/READ-ME-FIRST.txt \
+            dist/release/SHA256SUMS.txt \
+            dist/release/RELEASE-NOTES.md \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SOURCE_SHA" \
+            --title "Tempo 1.00 — Windows x64" \
+            --notes-file dist/release/RELEASE-NOTES.md \
             --latest
