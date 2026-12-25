@@ -114,7 +114,7 @@ $gui = $gui.Replace('add_filter("Macro files", &["lore"])', 'add_filter("Macro f
 Write-Utf8 $guiPath $gui
 
 # The separate import patch inserts the picker before this branding stage, so apply the same filter there.
-$importPath = Join-Path (Split-Path -Parent $root) "import-macro-files.ps1"
+$importPath = Join-Path (Get-Location).Path "import-macro-files.ps1"
 if (Test-Path -LiteralPath $importPath) {
     $importer = Read-Utf8 $importPath
     $importer = $importer.Replace('&["lore"]', '&["tempo", "lore", "zyroflow"]')
@@ -141,6 +141,18 @@ if (Test-Path -LiteralPath $langDir) {
         $text = $text.Replace("ZyroFlow", "Tempo").Replace("ZYROFLOW", "TEMPO").Replace(".zyroflow", ".tempo")
         Write-Utf8 $_.FullName $text
     }
+}
+
+$cargoPath = Join-Path $root "Cargo.toml"
+if (Test-Path -LiteralPath $cargoPath) {
+    $cargo = Read-Utf8 $cargoPath
+    Write-Utf8 $cargoPath ($cargo.Replace("ZyroFlow", "Tempo"))
+}
+
+$projectReadmePath = Join-Path $root "README.md"
+if (Test-Path -LiteralPath $projectReadmePath) {
+    $projectReadme = Read-Utf8 $projectReadmePath
+    Write-Utf8 $projectReadmePath ($projectReadme.Replace("ZyroFlow", "Tempo"))
 }
 
 $changelogPath = Join-Path $root "changelog.json"
