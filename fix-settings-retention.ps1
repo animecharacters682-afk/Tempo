@@ -14,8 +14,8 @@ function Replace-Exactly([string]$Source, [string]$Old, [string]$New, [string]$L
     # The build source archive and PowerShell here-strings may use different line endings.
     # Normalize source and snippets before matching to avoid false misses on Windows.
     $normalizedSource = $Source.Replace($crlf, $lf).Replace($([char]13), $lf)
-    $oldText = $Old.Trim().Replace($crlf, $lf).Replace($([char]13), $lf)
-    $newText = $New.Trim().Replace($crlf, $lf).Replace($([char]13), $lf)
+    $oldText = $Old.TrimEnd().Replace($crlf, $lf).Replace($([char]13), $lf)
+    $newText = $New.TrimEnd().Replace($crlf, $lf).Replace($([char]13), $lf)
     $count = [regex]::Matches($normalizedSource, [regex]::Escape($oldText)).Count
     if ($count -eq 1) { return $normalizedSource.Replace($oldText, $newText) }
     if ($count -eq 0 -and $normalizedSource.Contains($newText)) { return $normalizedSource }
