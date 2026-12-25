@@ -225,6 +225,10 @@ jobs:
           if (!$gui.Contains($newBoardTest)) { throw "Keyboard/mouse board test fix was not applied." }
           [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
 
+      - name: Preserve original sound effects
+        shell: pwsh
+        run: ./preserve-original-sounds.ps1 -ProjectPath workspace/ZyroFlow
+
       - name: Preserve local settings after session re-checks
         shell: pwsh
         run: ./fix-settings-retention.ps1 -ProjectPath workspace/ZyroFlow
@@ -248,10 +252,6 @@ jobs:
       - name: Apply Tempo branding and T logo
         shell: pwsh
         run: ./rebrand-tempo.ps1 -ProjectPath workspace/ZyroFlow
-
-      - name: Preserve original sound effects
-        shell: pwsh
-        run: ./preserve-original-sounds.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Run originality and license review gate
         run: python originality_check.py --project workspace/ZyroFlow --repo-root . --output originality-review.md
