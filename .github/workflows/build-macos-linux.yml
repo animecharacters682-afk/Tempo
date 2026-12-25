@@ -1,4 +1,4 @@
-name: Build ZyroFlow for macOS and Linux
+name: Build Tempo for macOS and Linux
 
 on:
   workflow_dispatch:
@@ -25,6 +25,7 @@ on:
       - "import-macro-files.ps1"
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
+      - "rebrand-tempo.ps1"
 
 permissions:
   contents: read
@@ -45,19 +46,19 @@ jobs:
             target: aarch64-apple-darwin
             platform: macos-arm64
             kind: macos
-            asset: ZyroFlow-1.00-macos-arm64.dmg
+            asset: Tempo-1.00-macos-arm64.dmg
             arch: arm64
           - os: macos-26-intel
             target: x86_64-apple-darwin
             platform: macos-x86_64
             kind: macos
-            asset: ZyroFlow-1.00-macos-x86_64.dmg
+            asset: Tempo-1.00-macos-x86_64.dmg
             arch: x86_64
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             platform: linux-x86_64
             kind: linux
-            asset: ZyroFlow-1.00-linux-x86_64.tar.gz
+            asset: Tempo-1.00-linux-x86_64.tar.gz
             arch: x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
@@ -83,7 +84,7 @@ jobs:
         run: |
           $archives = Get-ChildItem -Path . -File -Filter "ZyroFlow-Windows-Test-Build-Pack*.zip"
           if (!$archives -or $archives.Count -eq 0) {
-            throw "No ZyroFlow Windows build pack ZIP was found in the repository root."
+            throw "No Tempo Windows build pack ZIP was found in the repository root."
           }
           $archive = $archives | Sort-Object Name -Descending | Select-Object -First 1
           Write-Host "Using source archive: $($archive.Name)"
@@ -105,15 +106,15 @@ jobs:
         shell: pwsh
         run: ./fix-confirmed-login.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply ZyroFlow original UI refresh
+      - name: Apply Tempo original UI refresh
         shell: pwsh
         run: ./ui-refresh.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply Discovery ownership and ZyroFlow branding
+      - name: Apply Discovery ownership and Tempo branding
         shell: pwsh
         run: ./fix-discovery-branding.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply new ZyroFlow command-header UI
+      - name: Apply new Tempo command-header UI
         shell: pwsh
         run: ./clean-interface.ps1 -ProjectPath workspace/ZyroFlow
 
@@ -146,7 +147,7 @@ jobs:
 
       - name: Add Discovery card animations and visible download/like totals
         run: python3 discovery-motion.py workspace/ZyroFlow
-      - name: Apply the distinct ZyroFlow workspace and animated Discovery redesign
+      - name: Apply the distinct Tempo workspace and animated Discovery redesign
         run: python3 own-interface.py workspace/ZyroFlow
 
       - name: Enable persistent activation in native OS credential stores
@@ -170,13 +171,13 @@ jobs:
           restore-keys: |
             ${{ matrix.platform }}-cargo-${{ runner.os }}-
 
-      - name: Fix release tests and configure ZyroFlow 1.00
+      - name: Fix release tests and configure Tempo 1.00
         shell: pwsh
         run: |
           ./fix-existing-tests.ps1 -ProjectPath workspace/ZyroFlow
           ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply approved ZyroFlow feature updates
+      - name: Apply approved Tempo feature updates
         shell: pwsh
         run: |
           Expand-Archive -LiteralPath "ZyroFlow-Feature-Updates.zip" -DestinationPath "feature-overlay" -Force
@@ -185,11 +186,11 @@ jobs:
           git apply --check --whitespace=nowarn --directory=workspace/ZyroFlow $patch
           git apply --whitespace=nowarn --directory=workspace/ZyroFlow $patch
 
-      - name: Apply safe ZyroFlow smart enhancements
+      - name: Apply safe Tempo smart enhancements
         shell: pwsh
         run: ./apply-smart-enhancements.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply Macro Studio live input visualizer and ZyroFlow Z entry
+      - name: Apply Macro Studio live input visualizer and Tempo T entry
         shell: pwsh
         run: |
           $encoded = [IO.File]::ReadAllText("macro-studio-live.patch.gz.b64").Trim()
@@ -203,7 +204,7 @@ jobs:
           $patch = Join-Path $env:RUNNER_TEMP "macro-studio-live.patch"
           [IO.File]::WriteAllBytes($patch, $output.ToArray())
           $output.Dispose()
-          # The safe-enhancement layer already installs the Z-entry sound and navigation cue.
+          # The safe-enhancement layer already installs the T-entry sound and navigation cue.
           # Apply all visualizer hunks while accepting only those two already-satisfied overlaps.
           $applyOutput = & git apply --reject --whitespace=nowarn --directory=workspace/ZyroFlow $patch 2>&1
           $applyExit = $LASTEXITCODE
@@ -223,14 +224,14 @@ jobs:
             $rejects | Remove-Item -Force
           }
 
-          # Ensure the Z-entry sound exists in the current source.
+          # Ensure the T-entry sound exists in the current source.
           $soundPath = "workspace/ZyroFlow/src/sound.rs"
           $sound = [IO.File]::ReadAllText($soundPath)
           if (!$sound.Contains("pub fn zyro_entry()")) {
             $navigateMatch = [regex]::Match($sound, '(?m)^pub fn navigate\(\) \{.*\}$')
             if (!$navigateMatch.Success) { throw "Could not find the navigation sound function." }
             $entryLines = @(
-              "/// ZyroFlow Z-entry cue, synchronized with the branded logo reveal."
+              "/// Tempo T-entry cue, synchronized with the branded logo reveal."
               "pub fn zyro_entry() {"
               "    play(&[(349.23, 34), (523.25, 34), (659.25, 42), (987.77, 70), (783.99, 58)], f32::from_bits(UI.load(Ordering::Relaxed)));"
               "}"
@@ -263,7 +264,7 @@ jobs:
               $openBlock = $openBlock.Remove($navIndex, $navCall.Length).Insert($navIndex, $cueBlock)
             } else {
               $pageSlideMatch = [regex]::Match($openBlock, '(?m)^\s*self\.page_slide\s*=.*;$')
-              if (!$pageSlideMatch.Success) { throw "Could not safely insert the Z-entry cue into App::open." }
+              if (!$pageSlideMatch.Success) { throw "Could not safely insert the T-entry cue into App::open." }
               $insertLines = @(
                 "            if self.shot.is_none() {"
                 "                if self.ready() && page.loading_label().is_some() && !calm() {"
@@ -282,9 +283,9 @@ jobs:
           $gui = [IO.File]::ReadAllText($guiPath)
           $sound = [IO.File]::ReadAllText($soundPath)
           if (!$gui.Contains("sound::zyro_entry();") -or !$sound.Contains("pub fn zyro_entry()")) {
-            throw "Z-entry sound integration did not apply."
+            throw "T-entry sound integration did not apply."
           }
-          Write-Host "Applied the Macro Studio visualizer and synchronized the Z-entry animation sound."
+          Write-Host "Applied the Macro Studio visualizer and synchronized the T-entry animation sound."
 
           # git apply --reject leaves only the board signature hunk because hardware patching changed nearby context.
           # Apply that exact signature update manually, while rejecting any unexpected source shape.
@@ -359,6 +360,10 @@ jobs:
         shell: pwsh
         run: ./low-cpu-idle.ps1 -ProjectPath workspace/ZyroFlow
 
+      - name: Apply Tempo branding and T logo
+        shell: pwsh
+        run: ./rebrand-tempo.ps1 -ProjectPath workspace/ZyroFlow
+
       - name: Run originality and license review gate
         run: python3 originality_check.py --project workspace/ZyroFlow --repo-root . --output originality-review.md
 
@@ -366,7 +371,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ZyroFlow-Originality-License-Review-${{ matrix.platform }}
+          name: Tempo-Originality-License-Review-${{ matrix.platform }}
           path: originality-review.md
           if-no-files-found: warn
           retention-days: 14
@@ -374,9 +379,9 @@ jobs:
       - name: Verify release version
         run: |
           grep -q '^version = "1.0.0"$' workspace/ZyroFlow/Cargo.toml
-          echo "Building ZyroFlow 1.00 for ${{ matrix.platform }}"
+          echo "Building Tempo 1.00 for ${{ matrix.platform }}"
 
-      - name: Build ZyroFlow
+      - name: Build Tempo
         working-directory: workspace/ZyroFlow
         env:
           ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
@@ -391,8 +396,8 @@ jobs:
       - name: Verify executable version
         working-directory: workspace/ZyroFlow
         run: |
-          ./target/${{ matrix.target }}/release/zyroflow --version | tee version.txt
-          grep -q "zyroflow 1.0.0" version.txt
+          ./target/${{ matrix.target }}/release/tempo --version | tee version.txt
+          grep -q "tempo 1.0.0" version.txt
 
       - name: Package macOS application
         if: matrix.kind == 'macos'
@@ -402,29 +407,29 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = "${{ matrix.arch }}"
-          app="dist/image/ZyroFlow.app"
+          app="dist/image/Tempo.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp "workspace/ZyroFlow/target/${{ matrix.target }}/release/zyroflow" "$app/Contents/MacOS/zyroflow"
-          chmod +x "$app/Contents/MacOS/zyroflow"
+          cp "workspace/ZyroFlow/target/${{ matrix.target }}/release/zyroflow" "$app/Contents/MacOS/tempo"
+          chmod +x "$app/Contents/MacOS/tempo"
 
-          "$app/Contents/MacOS/zyroflow" icon icon.png
+          "$app/Contents/MacOS/tempo" icon icon.png
           mkdir icon.iconset
           for size in 16 32 128 256 512; do
             sips -z "$size" "$size" icon.png --out "icon.iconset/icon_$size"x"$size.png" >/dev/null
             double=$((size * 2))
             sips -z "$double" "$double" icon.png --out "icon.iconset/icon_$size"x"$size@2x.png" >/dev/null
           done
-          iconutil -c icns icon.iconset -o "$app/Contents/Resources/ZyroFlow.icns"
+          iconutil -c icns icon.iconset -o "$app/Contents/Resources/Tempo.icns"
 
           cat > "$app/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>ZyroFlow</string>
-            <key>CFBundleDisplayName</key><string>ZyroFlow</string>
-            <key>CFBundleIdentifier</key><string>dev.zyroflow.desktop</string>
-            <key>CFBundleExecutable</key><string>zyroflow</string>
-            <key>CFBundleIconFile</key><string>ZyroFlow</string>
+            <key>CFBundleName</key><string>Tempo</string>
+            <key>CFBundleDisplayName</key><string>Tempo</string>
+            <key>CFBundleIdentifier</key><string>app.tempo.desktop</string>
+            <key>CFBundleExecutable</key><string>tempo</string>
+            <key>CFBundleIconFile</key><string>Tempo</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
             <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -442,9 +447,9 @@ jobs:
           cp THIRD-PARTY-NOTICES.md dist/image/THIRD-PARTY-NOTICES.txt
           cp workspace/ZyroFlow/README.md dist/image/UPSTREAM-README.txt
           cat > dist/image/READ-ME-FIRST.txt <<'EOF'
-          ZyroFlow 1.00 — macOS
+          Tempo 1.00 — macOS
 
-          Move ZyroFlow.app to Applications. The first launch may require you to
+          Move Tempo.app to Applications. The first launch may require you to
           approve the app in macOS privacy settings. Grant Accessibility and
           Input Monitoring permission so global macro triggers can work.
 
@@ -454,11 +459,11 @@ jobs:
           Keep LICENSE.txt and THIRD-PARTY-NOTICES.txt with the app.
           EOF
           ln -s /Applications dist/image/Applications
-          hdiutil create -volname "ZyroFlow $VERSION" -srcfolder dist/image -ov -format UDZO "dist/$ASSET"
+          hdiutil create -volname "Tempo $VERSION" -srcfolder dist/image -ov -format UDZO "dist/$ASSET"
           hdiutil verify "dist/$ASSET"
           plutil -lint "$app/Contents/Info.plist"
           codesign --verify --deep --strict "$app"
-          "$app/Contents/MacOS/zyroflow" --version | grep -q "zyroflow $VERSION"
+          "$app/Contents/MacOS/tempo" --version | grep -q "zyroflow $VERSION"
 
       - name: Package Linux application
         if: matrix.kind == 'linux'
@@ -467,13 +472,13 @@ jobs:
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
-          mkdir -p dist/zyroflow
-          cp "workspace/ZyroFlow/target/${{ matrix.target }}/release/zyroflow" dist/zyroflow/zyroflow
-          cp workspace/ZyroFlow/LICENSE dist/zyroflow/LICENSE.txt
-          cp workspace/ZyroFlow/README.md dist/zyroflow/UPSTREAM-README.txt
-          cp THIRD-PARTY-NOTICES.md dist/zyroflow/THIRD-PARTY-NOTICES.txt
-          cat > dist/zyroflow/READ-ME-FIRST.txt <<'EOF'
-          ZyroFlow 1.00 — Linux x86_64
+          mkdir -p dist/Tempo
+          cp "workspace/ZyroFlow/target/${{ matrix.target }}/release/zyroflow" dist/Tempo/Tempo
+          cp workspace/ZyroFlow/LICENSE dist/Tempo/LICENSE.txt
+          cp workspace/ZyroFlow/README.md dist/Tempo/UPSTREAM-README.txt
+          cp THIRD-PARTY-NOTICES.md dist/Tempo/THIRD-PARTY-NOTICES.txt
+          cat > dist/Tempo/READ-ME-FIRST.txt <<'EOF'
+          Tempo 1.00 — Linux x86_64
 
           Extract the archive and run ./zyroflow.
           Global keyboard and mouse triggers currently require an X11 desktop session.
@@ -486,15 +491,15 @@ jobs:
 
           This is a modified derivative. Keep all license and attribution notices.
           EOF
-          chmod +x dist/zyroflow/zyroflow
+          chmod +x dist/Tempo/Tempo
           (cd dist && tar -czf "$ASSET" zyroflow)
-          tar -tzf "dist/$ASSET" | grep -q '^zyroflow/zyroflow$'
-          ldd dist/zyroflow/zyroflow
+          tar -tzf "dist/$ASSET" | grep -q '^Tempo/Tempo$'
+          ldd dist/Tempo/Tempo
 
       - name: Upload platform build
         uses: actions/upload-artifact@v4
         with:
-          name: ZyroFlow-1.00-${{ matrix.platform }}
+          name: Tempo-1.00-${{ matrix.platform }}
           path: dist/${{ matrix.asset }}
           if-no-files-found: error
           retention-days: 14
