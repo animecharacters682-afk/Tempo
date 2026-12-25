@@ -1,10 +1,9 @@
-name: Publish Tempo 1.00
+name: Publish Tempo 1.00 (Windows)
 
 on:
   workflow_run:
     workflows:
-      - Build Tempo for Windows
-      - Build Tempo for macOS and Linux
+      - Build Tempo 1.00 for Windows
     types: [completed]
     branches: [main]
 
@@ -13,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: tempo-release-${{ github.event.workflow_run.head_sha }}
+  group: tempo-release-windows-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
@@ -21,154 +20,117 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Find successful platform builds from the same commit
-        id: builds
+      - name: Verify successful Windows build and artifact
+        id: build
         uses: actions/github-script@v7
         with:
           script: |
-            const sha = context.payload.workflow_run.head_sha;
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-
-            async function latestRun(workflowId) {
-              const runs = await github.paginate(
-                github.rest.actions.listWorkflowRuns,
-                { owner, repo, workflow_id: workflowId, per_page: 100 }
-              );
-              return runs.find(run =>
-                run.head_sha === sha &&
-                run.head_branch === "main" &&
-                run.event === "push"
-              );
-            }
-
-            const windows = await latestRun("build-windows.yml");
-            const macLinux = await latestRun("build-macos-linux.yml");
-
-            if (!windows || !macLinux) {
-              core.info("Both platform workflows must exist for this exact commit.");
-              return;
-            }
-            if (windows.conclusion !== "success" || macLinux.conclusion !== "success") {
-              core.info("Not publishing: Windows and macOS/Linux must both succeed for the same commit.");
+            const run = context.payload.workflow_run;
+            if (run.conclusion !== "success" || run.head_branch !== "main" || run.event !== "push") {
+              core.setFailed("The Windows release build must be a successful push build on main.");
               return;
             }
 
-            const [winArtifacts, macArtifacts] = await Promise.all([
-              github.rest.actions.listWorkflowRunArtifacts({ owner, repo, run_id: windows.id, per_page: 100 }),
-              github.rest.actions.listWorkflowRunArtifacts({ owner, repo, run_id: macLinux.id, per_page: 100 })
-            ]);
+            const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id,
+              per_page: 100
+            });
 
-            const requiredWindows = ["Tempo-1.00-Windows-x64"];
-            const requiredMac = [
-              "Tempo-1.00-macos-x86_64",
-              "Tempo-1.00-macos-arm64",
-              "Tempo-1.00-linux-x86_64"
-            ];
-            const winNames = new Set(winArtifacts.data.artifacts.filter(a => !a.expired).map(a => a.name));
-            const macNames = new Set(macArtifacts.data.artifacts.filter(a => !a.expired).map(a => a.name));
-            const missing = [
-              ...requiredWindows.filter(name => !winNames.has(name)),
-              ...requiredMac.filter(name => !macNames.has(name))
-            ];
-            if (missing.length) {
-              core.setFailed("Missing required build artifacts: " + missing.join(", "));
+            const artifact = data.artifacts.find(item =>
+              item.name === "Tempo-1.00-Windows-x64" && !item.expired
+            );
+            if (!artifact) {
+              core.setFailed("The successful Windows run does not contain the Tempo 1.00 package.");
               return;
             }
 
-            core.setOutput("windows_run_id", String(windows.id));
-            core.setOutput("mac_linux_run_id", String(macLinux.id));
-            core.setOutput("source_sha", sha);
-            core.info("All four platform artifacts are present for " + sha + ".");
-
-      - name: Stop when matching builds are not both successful
-        if: ${{ steps.builds.outputs.source_sha == '' }}
-        run: |
-          echo "No release created because matching platform builds are not both successful."
-          exit 0
+            core.setOutput("run_id", String(run.id));
+            core.setOutput("source_sha", run.head_sha);
+            core.info("Windows release package verified for " + run.head_sha);
 
       - name: Download Windows package
-        if: ${{ steps.builds.outputs.source_sha != '' }}
+        if: ${{ steps.build.outputs.source_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ steps.builds.outputs.windows_run_id }}
-        run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/windows
-
-      - name: Download macOS and Linux packages
-        if: ${{ steps.builds.outputs.source_sha != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ steps.builds.outputs.mac_linux_run_id }}
-        run: |
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-x86_64" --dir dist/macos-intel
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-arm64" --dir dist/macos-arm
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-linux-x86_64" --dir dist/linux
-
-      - name: Verify packages and generate checksums
-        if: ${{ steps.builds.outputs.source_sha != '' }}
-        id: packages
+          RUN_ID: ${{ steps.build.outputs.run_id }}
         run: |
           set -euo pipefail
-          mkdir -p dist/assets
-          find dist -type f \( -name '*.zip' -o -name '*.dmg' -o -name '*.tar.gz' \) -exec cp {} dist/assets/ \;
-          mapfile -t ASSETS < <(find dist/assets -maxdepth 1 -type f | sort)
-          if [[ "${#ASSETS[@]}" -ne 4 ]]; then
-            printf 'Expected four platform packages; found %s\n' "${#ASSETS[@]}"
-            find dist -type f -print
+          mkdir -p dist/windows
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/windows
+
+      - name: Verify package and generate checksum
+        if: ${{ steps.build.outputs.source_sha != '' }}
+        id: package
+        run: |
+          set -euo pipefail
+          mapfile -t PACKAGES < <(find dist/windows -maxdepth 2 -type f -name '*.zip' | sort)
+          if [[ "${#PACKAGES[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one Windows ZIP; found ${#PACKAGES[@]}."
+            find dist/windows -type f -print
             exit 1
           fi
-          (cd dist/assets && sha256sum * > SHA256SUMS.txt)
-          cat dist/assets/SHA256SUMS.txt
+          unzip -t "${PACKAGES[0]}"
+          mkdir -p dist/release
+          cp "${PACKAGES[0]}" dist/release/Tempo-1.00-Windows-x64.zip
+          (cd dist/release && sha256sum Tempo-1.00-Windows-x64.zip > SHA256SUMS.txt)
+          cat dist/release/SHA256SUMS.txt
 
-      - name: Prepare release notes
-        if: ${{ steps.builds.outputs.source_sha != '' }}
+      - name: Prepare Windows release notes
+        if: ${{ steps.build.outputs.source_sha != '' }}
         run: |
-          cat > dist/assets/RELEASE-NOTES.md <<'EOF'
-          ## Tempo 1.00
+          cat > dist/release/RELEASE-NOTES.md <<'EOF'
+          ## Tempo 1.00 — Windows x64
 
-          Builds from one source commit, with successful platform build and test workflows.
+          **This release contains the Windows x64 portable application only.**
+          macOS and Linux builds are planned for a later release and are not included here.
 
-          **Packages**
-          - Windows x64 portable ZIP
-          - macOS Intel DMG
-          - macOS Apple Silicon DMG
-          - Linux x86_64 TAR.GZ
+          ### Install
+          1. Download and extract `Tempo-1.00-Windows-x64.zip`.
+          2. Run `Tempo.exe`.
 
-          **Platform notes**
-          - Windows is a portable app, not an installer; SmartScreen may warn because the app is unsigned.
-          - macOS builds are ad-hoc signed and are not Developer ID notarized. macOS privacy permissions are required for global input.
-          - Linux global input currently requires an X11 session; Wayland global input is not included.
+          This is a portable application, not an installer. Windows SmartScreen may show a warning because the executable is unsigned.
 
-          **Licensing and distribution**
-          - Keep the bundled LICENSE and THIRD-PARTY-NOTICES files with the application.
-          - This is a free, non-commercial release. The bundled upstream notices contain a no-sale restriction; do not sell these builds or include them in paid bundles without written permission from the relevant rights holder.
-          - The release does not claim that reused third-party code is independently authored or copyright-free.
+          ### Included notices
+          Keep `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` with the application. This release is free and non-commercial. The bundled upstream notices include a no-sale restriction; do not sell these builds or include them in paid bundles without written permission from the relevant rights holder.
 
-          SHA256 checksums are included in SHA256SUMS.txt.
+          SHA-256 checksum: see `SHA256SUMS.txt`.
           EOF
 
       - name: Publish GitHub Release
-        if: ${{ steps.builds.outputs.source_sha != '' }}
+        if: ${{ steps.build.outputs.source_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.builds.outputs.source_sha }}
+          SOURCE_SHA: ${{ steps.build.outputs.source_sha }}
           TAG: v1.0.0
         run: |
           set -euo pipefail
+
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; refusing to overwrite it."
-            exit 0
-          fi
-          TAG_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha' 2>/dev/null || true)"
-          if [[ -n "$TAG_SHA" && "$TAG_SHA" != "$SOURCE_SHA" ]]; then
-            echo "::error::Tag $TAG already points to a different object."
+            echo "::error::Release $TAG already exists; refusing to overwrite it."
             exit 1
           fi
+
+          TAG_DATA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>/dev/null || true)"
+          if [[ -n "$TAG_DATA" ]]; then
+            TAG_TYPE="$(printf '%s' "$TAG_DATA" | jq -r '.object.type')"
+            TAG_SHA="$(printf '%s' "$TAG_DATA" | jq -r '.object.sha')"
+            if [[ "$TAG_TYPE" == "tag" ]]; then
+              TAG_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$TAG_SHA" --jq '.object.sha')"
+            fi
+            if [[ "$TAG_SHA" != "$SOURCE_SHA" ]]; then
+              echo "::error::Tag $TAG already points to a different commit ($TAG_SHA)."
+              exit 1
+            fi
+          fi
+
           gh release create "$TAG" \
-            dist/assets/*.zip dist/assets/*.dmg dist/assets/*.tar.gz \
-            dist/assets/SHA256SUMS.txt dist/assets/RELEASE-NOTES.md \
+            dist/release/Tempo-1.00-Windows-x64.zip \
+            dist/release/SHA256SUMS.txt \
+            dist/release/RELEASE-NOTES.md \
             --repo "$GITHUB_REPOSITORY" \
             --target "$SOURCE_SHA" \
-            --title "Tempo 1.00" \
-            --notes-file dist/assets/RELEASE-NOTES.md \
+            --title "Tempo 1.00 — Windows x64" \
+            --notes-file dist/release/RELEASE-NOTES.md \
             --latest
