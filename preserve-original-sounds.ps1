@@ -14,8 +14,8 @@ foreach ($path in @($guiPath, $soundPath)) {
     if (!(Test-Path -LiteralPath $path)) { throw "Required source file is missing: $path" }
 }
 
-$gui = [IO.File]::ReadAllText($guiPath).Replace("\`r\`n", "\`n")
-$sound = [IO.File]::ReadAllText($soundPath).Replace("\`r\`n", "\`n")
+$gui = [IO.File]::ReadAllText($guiPath)
+$sound = [IO.File]::ReadAllText($soundPath)
 
 # The Macro Studio patch added a new five-note Z/T entry sound. Restore the
 # previous page-open behavior instead: keep the existing navigation cue.
