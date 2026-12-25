@@ -21,7 +21,12 @@ on:
       - "hardware-ui-upgrade.ps1"
       - "hardware-renderer-compile-fix.ps1"
       - "fix-persistent-session.ps1"
+      - "fix-settings-retention.ps1"
       - "fix-library-live-z-impact.ps1"
+
+      - name: Preserve local settings after session re-checks
+        shell: pwsh
+        run: ./fix-settings-retention.ps1 -ProjectPath workspace/ZyroFlow
       - "import-macro-files.ps1"
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
