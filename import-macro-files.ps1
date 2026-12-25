@@ -78,9 +78,21 @@ $newPoll = @(
     "}"
 ) -join $nl
 $pollOldCount = [regex]::Matches($library, [regex]::Escape($oldPoll)).Count
-if ($pollOldCount -eq 1) {
+$focusPollCount = [regex]::Matches($library, [regex]::Escape("if ui.ctx().input(|i| i.focused) {")).Count
+if ($pollOldCount -eq 1 -and $focusPollCount -eq 0) {
     $library = $library.Replace($oldPoll, $newPoll)
-} elseif ($pollOldCount -ne 0 -or !$library.Contains("if ui.ctx().input(|i| i.focused) {")) {
+} elseif ($pollOldCount -eq 0 -and $focusPollCount -eq 0) {
+    # The legacy 16 ms poll is no longer inserted by the disabled sound patch.
+    # Install only the intended 30 Hz focused-window refresh needed by the live board.
+    $librarySignature = "    fn library(&mut self, ui: &mut Ui, paused: bool) {"
+    if ([regex]::Matches($library, [regex]::Escape($librarySignature)).Count -ne 1) {
+        throw "Could not safely insert the live board refresh into Your Macros."
+    }
+    if ($library.Contains("request_repaint_after(Duration::from_millis(")) {
+        throw "Found an unexpected live-board refresh cadence; refusing to overwrite it."
+    }
+    $library = $library.Replace($librarySignature, $librarySignature + $nl + $newPoll)
+} elseif ($pollOldCount -ne 0 -or $focusPollCount -ne 1) {
     throw "Could not safely make the live keyboard repaint focus-aware."
 }
 $library = $library.Replace(
