@@ -1,0 +1,159 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$ProjectPath
+)
+
+$ErrorActionPreference = "Stop"
+$root = (Resolve-Path -LiteralPath $ProjectPath).Path
+$src = Join-Path $root "src"
+$logoPath = Join-Path $src "logo.rs"
+if (!(Test-Path -LiteralPath $logoPath)) { throw "Could not find the logo source: $logoPath" }
+
+$utf8 = [Text.UTF8Encoding]::new($false)
+function Read-Utf8([string]$Path) { return [IO.File]::ReadAllText($Path) }
+function Write-Utf8([string]$Path, [string]$Text) { [IO.File]::WriteAllText($Path, $Text, $utf8) }
+
+# Replace the old four-piece Z with a four-piece T. The top bar enters from the sides;
+# the two stem halves meet in the middle, so the existing intro choreography remains usable.
+$logo = Read-Utf8 $logoPath
+$tBars = @'
+/// Render scanlines of a geometric T: a split top rail and a two-piece vertical stem.
+pub fn bars(rows: usize, open: [f32; 4]) -> Vec<Bar> {
+    let mut result = Vec::new();
+    if rows == 0 { return result; }
+    let h = 1.0 / rows as f32;
+    for row in 0..rows {
+        let y = (row as f32 + 0.5) * h;
+        let y0 = row as f32 * h;
+        let band = h * 0.70;
+
+        // Top rail, split into two pieces that meet in the centre.
+        if (0.15..=0.31).contains(&y) {
+            let (dx0, dy0) = (-0.025 * open[0], -0.045 * open[0]);
+            let (dx1, dy1) = (0.025 * open[1], -0.045 * open[1]);
+            result.push(Bar { x0: 0.17 + dx0, x1: 0.50 + dx0, y0: y0 + dy0, y1: y0 + dy0 + band, piece: 0 });
+            result.push(Bar { x0: 0.50 + dx1, x1: 0.83 + dx1, y0: y0 + dy1, y1: y0 + dy1 + band, piece: 1 });
+        }
+
+        // Upper half of the stem.
+        if (0.27..=0.57).contains(&y) {
+            let dx = 0.025 * open[2];
+            let dy = -0.025 * open[2];
+            result.push(Bar { x0: 0.425 + dx, x1: 0.575 + dx, y0: y0 + dy, y1: y0 + dy + band, piece: 2 });
+        }
+
+        // Lower half of the stem.
+        if (0.53..=0.85).contains(&y) {
+            let dx = -0.025 * open[3];
+            let dy = 0.025 * open[3];
+            result.push(Bar { x0: 0.425 + dx, x1: 0.575 + dx, y0: y0 + dy, y1: y0 + dy + band, piece: 3 });
+        }
+    }
+    result
+}
+'@
+$barsPattern = '(?s)pub fn bars\(rows: usize, open: \[f32; 4\]\) -> Vec<Bar> \{.*?^\}'
+$barsRegex = [regex]::new($barsPattern, [Text.RegularExpressions.RegexOptions]::Multiline)
+if ($barsRegex.Matches($logo).Count -ne 1) { throw "Could not safely locate the four-piece logo geometry." }
+$logo = $barsRegex.Replace($logo, $tBars.TrimEnd(), 1)
+$logo = $logo.Replace("geometric Z mark", "geometric T mark").Replace("forward-flowing Z", "Tempo T")
+Write-Utf8 $logoPath $logo
+
+# Rebrand user-facing source strings while leaving legacy environment variable names intact.
+Get-ChildItem -LiteralPath $src -Filter "*.rs" -Recurse -File | ForEach-Object {
+    $path = $_.FullName
+    $text = Read-Utf8 $path
+    $text = $text.Replace("ZyroFlow", "Tempo")
+    $text = [regex]::Replace($text, '"([^"]*)"', [Text.RegularExpressions.MatchEvaluator]{
+        param($match)
+        $literal = $match.Value
+        if ($literal -match '^"ZYROFLOW_[A-Z0-9_]+"$') { return $literal }
+        return $literal.Replace("ZYROFLOW", "TEMPO").Replace("zyroflow", "tempo")
+    })
+
+    # Keep existing local app data and persisted preferences; upgrading must not hide saved macros.
+    $text = $text.Replace('storage_dir("Tempo")', 'storage_dir("ZyroFlow")')
+    $text = $text.Replace('"Tempo.account.preferences"', '"zyroflow.account.preferences"')
+    $text = $text.Replace('eframe::storage_dir("Tempo")', 'eframe::storage_dir("ZyroFlow")')
+
+    # New files use .tempo. Old .lore and .zyroflow files remain readable.
+    $text = $text.Replace(".zyroflow", ".tempo")
+    if ($path -match '[\\/]main\.rs$') {
+        $text = $text.Replace('ends_with(".tempo") || file.to_lowercase().ends_with(".lore")',
+            'ends_with(".tempo") || file.to_lowercase().ends_with(".lore") || file.to_lowercase().ends_with(".zyroflow")')
+    }
+    if ($path -match '[\\/]filetype\.rs$') {
+        $text = $text.Replace('(r"Software\Classes\.tempo", "Tempo.macro"),',
+            '(r"Software\Classes\.tempo", "Tempo.macro"),' + [Environment]::NewLine +
+            '        (r"Software\Classes\.zyroflow", "Tempo.macro"),')
+        $text = $text.Replace('["tempo","lore"]', '["tempo","lore","zyroflow"]')
+        $text = $text.Replace('<glob pattern=\"*.tempo\"/>', '<glob pattern=\"*.tempo\"/><glob pattern=\"*.zyroflow\"/>')
+    }
+    Write-Utf8 $path $text
+}
+
+# Rename the Z sound cue functions after the existing build patches have installed them.
+$soundPath = Join-Path $src "sound.rs"
+$sound = Read-Utf8 $soundPath
+$sound = $sound.Replace("zyro_entry", "tempo_entry").Replace("zyro_impact", "tempo_impact")
+$sound = $sound.Replace("signature Z-entry", "signature T-entry").Replace("Z pieces meet", "T pieces meet")
+Write-Utf8 $soundPath $sound
+
+$widgetsPath = Join-Path $src "widgets.rs"
+$widgets = Read-Utf8 $widgetsPath
+$widgets = $widgets.Replace("four Z pieces", "four T pieces").Replace("Z pieces", "T pieces").Replace("Z-piece", "T-piece")
+Write-Utf8 $widgetsPath $widgets
+
+$guiPath = Join-Path $src "gui.rs"
+$gui = Read-Utf8 $guiPath
+$gui = $gui.Replace("sound::zyro_entry()", "sound::tempo_entry()").Replace("sound::zyro_impact()", "sound::tempo_impact()")
+$gui = $gui.Replace("Z page-entry intro", "T page-entry intro").Replace("Z-entry", "T-entry")
+# The saved macro import action stays neutral; the new extension is offered alongside legacy formats.
+$gui = $gui.Replace('add_filter("Macro files", &["lore"])', 'add_filter("Macro files", &["tempo", "lore", "zyroflow"])')
+Write-Utf8 $guiPath $gui
+
+# The separate import patch inserts the picker before this branding stage, so apply the same filter there.
+$importPath = Join-Path (Split-Path -Parent $root) "import-macro-files.ps1"
+if (Test-Path -LiteralPath $importPath) {
+    $importer = Read-Utf8 $importPath
+    $importer = $importer.Replace('&["lore"]', '&["tempo", "lore", "zyroflow"]')
+    Write-Utf8 $importPath $importer
+}
+
+# Keep bundled starter macros attributed to Tempo in the product UI, not as a fake verified creator.
+$directoryPath = Join-Path $root "assets/directory.json"
+if (Test-Path -LiteralPath $directoryPath) {
+    $directory = Read-Utf8 $directoryPath | ConvertFrom-Json -AsHashtable
+    foreach ($macro in $directory) {
+        if ($macro.author -eq "ZyroFlow" -or $macro.author -eq "Lore") {
+            $macro.author = "Tempo"
+            $macro.verified = $false
+        }
+    }
+    Write-Utf8 $directoryPath (ConvertTo-Json -InputObject @($directory) -Depth 50)
+}
+
+$langDir = Join-Path $root "assets/lang"
+if (Test-Path -LiteralPath $langDir) {
+    Get-ChildItem -LiteralPath $langDir -Filter "*.json" -File | ForEach-Object {
+        $text = Read-Utf8 $_.FullName
+        $text = $text.Replace("ZyroFlow", "Tempo").Replace("ZYROFLOW", "TEMPO").Replace(".zyroflow", ".tempo")
+        Write-Utf8 $_.FullName $text
+    }
+}
+
+$changelogPath = Join-Path $root "changelog.json"
+if (Test-Path -LiteralPath $changelogPath) {
+    $text = Read-Utf8 $changelogPath
+    Write-Utf8 $changelogPath ($text.Replace("ZyroFlow", "Tempo").Replace("ZYROFLOW", "TEMPO"))
+}
+
+# No product name change is allowed to move the existing local data directory.
+foreach ($path in @((Join-Path $src "gui.rs"), (Join-Path $src "instance.rs"), (Join-Path $src "filetype.rs"))) {
+    $text = Read-Utf8 $path
+    $text = $text.Replace('storage_dir("Tempo")', 'storage_dir("ZyroFlow")')
+    Write-Utf8 $path $text
+}
+
+Write-Host "Applied Tempo branding, T logo, neutral macro import, and legacy macro-file compatibility."
