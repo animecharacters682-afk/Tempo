@@ -67,9 +67,37 @@ jobs:
               return;
             }
 
+            const { data: mainRef } = await github.rest.git.getRef({
+              owner,
+              repo,
+              ref: "heads/main"
+            });
+            const releaseTarget = mainRef.object.sha;
+            const comparison = await github.rest.repos.compareCommits({
+              owner,
+              repo,
+              base: run.head_sha,
+              head: releaseTarget
+            });
+            if (!["ahead", "identical"].includes(comparison.data.status)) {
+              core.setFailed("The verified build commit is not an ancestor of main.");
+              return;
+            }
+            const unexpectedFiles = (comparison.data.files || []).filter(file =>
+              !file.filename.startsWith(".github/workflows/")
+            );
+            if (unexpectedFiles.length) {
+              core.setFailed("Application/source files changed after the verified build: " +
+                unexpectedFiles.map(file => file.filename).join(", "));
+              return;
+            }
+
             core.setOutput("run_id", String(run.id));
             core.setOutput("source_sha", run.head_sha);
-            core.info("Verified Windows release artifact from run " + run.id + " at " + run.head_sha);
+            core.setOutput("release_target", releaseTarget);
+            core.info("Verified Windows package from " + run.head_sha +
+              "; release target " + releaseTarget +
+              " differs only in workflow configuration.");
 
       - name: Download Windows package
         if: ${{ steps.build.outputs.source_sha != '' }}
@@ -123,6 +151,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.build.outputs.source_sha }}
+          RELEASE_TARGET: ${{ steps.build.outputs.release_target }}
           TAG: v1.0.0
         run: |
           set -euo pipefail
@@ -139,7 +168,7 @@ jobs:
             if [[ "$TAG_TYPE" == "tag" ]]; then
               TAG_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$TAG_SHA" --jq '.object.sha')"
             fi
-            if [[ "$TAG_SHA" != "$SOURCE_SHA" ]]; then
+            if [[ "$TAG_SHA" != "$RELEASE_TARGET" ]]; then
               echo "::error::Tag $TAG already points to a different commit ($TAG_SHA)."
               exit 1
             fi
@@ -150,7 +179,7 @@ jobs:
             dist/release/SHA256SUMS.txt \
             dist/release/RELEASE-NOTES.md \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$SOURCE_SHA" \
+            --target "$RELEASE_TARGET" \
             --title "Tempo 1.00 — Windows x64" \
             --notes-file dist/release/RELEASE-NOTES.md \
             --latest
