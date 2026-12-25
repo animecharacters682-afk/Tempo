@@ -329,7 +329,7 @@ Write-Utf8 $widgetsPath $widgets
 # Check each registered Linux macro extension independently. Ordering is not part of the file association contract.
 $filetypePath = Join-Path $src "filetype.rs"
 $filetype = Read-Utf8 $filetypePath
-$mimeAssertionPattern = '(?ms)^(?<indent>[ \t]*)assert!\(\s*mime\.contains\(.*?\);\s*
+$mimeAssertionPattern = "(?ms)^[ \t]*assert!\(\s*mime\.contains\(.*?;\s*"
 
 $mimeAssertionRegex = [regex]::new($mimeAssertionPattern)
 $mimeAssertionMatches = $mimeAssertionRegex.Matches($filetype)
