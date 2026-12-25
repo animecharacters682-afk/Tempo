@@ -1,4 +1,4 @@
-name: Build Tempo for Windows
+name: Build Tempo 1.00 for Windows
 
 on:
   workflow_dispatch:
