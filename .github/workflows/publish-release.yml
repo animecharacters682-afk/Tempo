@@ -133,9 +133,9 @@ jobs:
           fi
 
           TAG_DATA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>/dev/null || true)"
-          if [[ -n "$TAG_DATA" ]]; then
-            TAG_TYPE="$(printf '%s' "$TAG_DATA" | jq -r '.object.type')"
-            TAG_SHA="$(printf '%s' "$TAG_DATA" | jq -r '.object.sha')"
+          TAG_SHA="$(printf '%s' "$TAG_DATA" | jq -r '.object.sha // empty' 2>/dev/null || true)"
+          if [[ -n "$TAG_SHA" ]]; then
+            TAG_TYPE="$(printf '%s' "$TAG_DATA" | jq -r '.object.type // empty')"
             if [[ "$TAG_TYPE" == "tag" ]]; then
               TAG_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$TAG_SHA" --jq '.object.sha')"
             fi
