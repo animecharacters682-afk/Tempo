@@ -89,6 +89,9 @@ $newIsDown = @'
             if self.hooked {
                 let index = input.vk() as usize & 0xFF;
                 let hooked_down = hook::DOWN[index].load(Relaxed);
+                // Unit tests deliver hook events directly and cannot mirror the OS key-state table.
+                // Keep OS reconciliation in release builds, where GetAsyncKeyState reflects hardware state.
+                #[cfg(not(test))]
                 if hooked_down && unsafe { GetAsyncKeyState(input.vk()) } >= 0 {
                     hook::DOWN[index].store(false, Relaxed);
                     return false;
