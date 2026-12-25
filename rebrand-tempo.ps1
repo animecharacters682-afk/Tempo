@@ -80,7 +80,7 @@ Get-ChildItem -LiteralPath $src -Filter "*.rs" -Recurse -File | ForEach-Object {
     # New files use .tempo. Old .lore and .zyroflow files remain readable.
     $text = $text.Replace(".zyroflow", ".tempo")
     if ($path -match '[\\/]main\.rs$') {
-        $text = $text.Replace('ends_with(".tempo") || file.to_lowercase().ends_with(".lore")',
+        $text = $text.Replace('file.to_lowercase().ends_with(".tempo") || file.to_lowercase().ends_with(".lore") || file.to_lowercase().ends_with(".zyroflow")',
             'ends_with(".tempo") || file.to_lowercase().ends_with(".lore") || file.to_lowercase().ends_with(".zyroflow")')
     }
     if ($path -match '[\\/]filetype\.rs$') {
