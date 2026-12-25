@@ -114,22 +114,22 @@ $sound = Read-Utf8 $soundPath
 $sound = $sound.Replace("zyro_entry", "tempo_entry").Replace("zyro_impact", "tempo_impact")
 $sound = $sound.Replace("signature Z-entry", "signature T-entry").Replace("Z pieces meet", "T pieces meet")
 
-# Replace the synthetic T landing noise with the user-supplied impact SFX.
+# Embed the full, music-reduced 2.48-second T intro sound effect.
 $sfxSource = Join-Path (Get-Location).Path "sfx/tempo-impact.mp3"
-if (!(Test-Path -LiteralPath $sfxSource)) { throw "Missing supplied Tempo impact sound: $sfxSource" }
+if (!(Test-Path -LiteralPath $sfxSource)) { throw "Missing full Tempo T intro sound: $sfxSource" }
 $assetsDirectory = Join-Path $root "assets"
 New-Item -ItemType Directory -Force -Path $assetsDirectory | Out-Null
 Copy-Item -LiteralPath $sfxSource -Destination (Join-Path $assetsDirectory "tempo-impact.mp3") -Force
 $impactPattern = '(?ms)^pub fn tempo_impact\(\) \{.*?^\}'
 $impactRegex = [regex]::new($impactPattern)
-if ($impactRegex.Matches($sound).Count -ne 1) { throw "Could not safely find the T animation impact sound function." }
+if ($impactRegex.Matches($sound).Count -ne 1) { throw "Could not safely find the T intro sound function." }
 $impactFunction = @'
-/// The T-piece landing effect, decoded from the supplied short impact recording.
+/// Full-length music-reduced sound effect, played from the start of the T animation.
 pub fn tempo_impact() {
     if !ENABLED.load(Ordering::Relaxed) { return; }
     let master = f32::from_bits(MASTER.load(Ordering::Relaxed));
     let ui = f32::from_bits(UI.load(Ordering::Relaxed));
-    let gain = (master * ui * 0.48).clamp(0.0, 0.36);
+    let gain = (master * ui * 0.64).clamp(0.0, 0.48);
     if gain <= 0.001 { return; }
     std::thread::spawn(move || {
         let Ok((_stream, handle)) = OutputStream::try_default() else { return };
@@ -142,19 +142,38 @@ pub fn tempo_impact() {
 }
 '@
 $sound = $impactRegex.Replace($sound, $impactFunction.TrimEnd(), 1)
-$sound = $sound.Replace("Original synthesized Tempo UI sounds. All sounds are generated at runtime; no third-party audio assets.", "Tempo UI sounds with a supplied, embedded impact effect.")
-Write-Utf8 $soundPath $sound
-
+$sound = $sound.Replace("Original synthesized Tempo UI sounds. All sounds are generated at runtime; no third-party audio assets.", "Tempo UI sounds with a full-length, music-reduced T intro effect embedded.")
 Write-Utf8 $soundPath $sound
 
 $widgetsPath = Join-Path $src "widgets.rs"
 $widgets = Read-Utf8 $widgetsPath
 $widgets = $widgets.Replace("four Z pieces", "four T pieces").Replace("Z pieces", "T pieces").Replace("Z-piece", "T-piece")
+
+# Keep all T styles on the same 1.90-second landing so the full SFX ends on impact.
+$widgets = $widgets.Replace('pub const MOVE: (f32, f32) = (0.2, 1.75);', 'pub const MOVE: (f32, f32) = (0.2, 1.90);')
+$landingPattern = '(?ms)fn landing\(self\) -> f32 \{\s*if self\.style == IntroStyle::V1 \{ MOVE\.1 \} else \{ MOVE\.1 - 0\.2 - roll\(self\.seed\) \* 0\.2 \}\s*\}'
+$landingRegex = [regex]::new($landingPattern)
+if ($landingRegex.Matches($widgets).Count -eq 1) {
+    $widgets = $landingRegex.Replace($widgets, 'fn landing(self) -> f32 { MOVE.1 }', 1)
+} elseif (!$widgets.Contains('fn landing(self) -> f32 { MOVE.1 }')) {
+    throw "Could not synchronize every T animation style to the full SFX."
+}
+if (!$widgets.Contains('pub const MOVE: (f32, f32) = (0.2, 1.90);')) {
+    throw "The T animation flight duration was not updated to match the full SFX."
+}
+
 Write-Utf8 $widgetsPath $widgets
 
 $guiPath = Join-Path $src "gui.rs"
 $gui = Read-Utf8 $guiPath
 $gui = $gui.Replace("sound::zyro_entry()", "sound::tempo_entry()").Replace("sound::zyro_impact()", "sound::tempo_impact()")
+# Start the full cue with the T animation, and let the page wait for its final hit.
+$gui = $gui.Replace("into >= self.intro_style.impact_time()", "into >= 0.0")
+$gui = $gui.Replace("t >= self.intro_style.impact_time()", "t >= 0.0")
+$gui = $gui.Replace("const PAGE_INTRO: f32 = MOVE.1 + 0.55;", "const PAGE_INTRO: f32 = MOVE.1 + 0.70;")
+if (!$gui.Contains("into >= 0.0") -or !$gui.Contains("t >= 0.0") -or !$gui.Contains("const PAGE_INTRO: f32 = MOVE.1 + 0.70;")) {
+    throw "The complete T sound was not synchronized to both intro animations."
+}
 # The logo texture remains stored under its existing internal field name.
 $gui = $gui.Replace("self.tempo.get_or_insert_with(mark)", "self.zyroflow.get_or_insert_with(mark)")
 if ($gui.Contains("self.tempo.get_or_insert_with(mark)")) { throw "Tempo logo texture field rename was not reconciled." }
