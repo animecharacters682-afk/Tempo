@@ -84,6 +84,21 @@ if (!$api.Contains("fn parse_client_status(body: &[u8], authenticated: bool)") -
 $guiPath = Join-Path $root "src/gui.rs"
 $gui = [IO.File]::ReadAllText($guiPath).Replace($crlf, $lf)
 
+$oldStartupWithoutLogin = @'
+            } else {
+                app.saved.settings.clear();
+                app.saved.settings_owner.clear();
+                app.read_settings();
+            }
+'@
+$newStartupWithoutLogin = @'
+            } else {
+                // Keep the locally stored code while signed out. Its Discord owner is checked on the next sign-in.
+                app.read_settings();
+            }
+'@
+$gui = Replace-Exactly $gui $oldStartupWithoutLogin $newStartupWithoutLogin "Startup settings retention while signed out"
+
 $accountMarker = "    fn switch_account_preferences(&mut self, next: &Login) {"
 $accountHelper = @'
     fn keep_settings_for_account(&mut self, next: &Login) {
