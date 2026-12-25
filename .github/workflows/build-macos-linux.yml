@@ -397,7 +397,7 @@ jobs:
       - name: Verify executable version
         working-directory: workspace/ZyroFlow
         run: |
-          ./target/${{ matrix.target }}/release/tempo --version | tee version.txt
+          ./target/${{ matrix.target }}/release/zyroflow --version | tee version.txt
           grep -q "tempo 1.0.0" version.txt
 
       - name: Package macOS application
@@ -464,7 +464,7 @@ jobs:
           hdiutil verify "dist/$ASSET"
           plutil -lint "$app/Contents/Info.plist"
           codesign --verify --deep --strict "$app"
-          "$app/Contents/MacOS/tempo" --version | grep -q "zyroflow $VERSION"
+          "$app/Contents/MacOS/tempo" --version | grep -q "tempo $VERSION"
 
       - name: Package Linux application
         if: matrix.kind == 'linux'
@@ -481,7 +481,7 @@ jobs:
           cat > dist/Tempo/READ-ME-FIRST.txt <<'EOF'
           Tempo 1.00 — Linux x86_64
 
-          Extract the archive and run ./zyroflow.
+          Extract the archive and run ./Tempo.
           Global keyboard and mouse triggers currently require an X11 desktop session.
           Wayland global input support is not available in this build.
 
@@ -493,7 +493,7 @@ jobs:
           This is a modified derivative. Keep all license and attribution notices.
           EOF
           chmod +x dist/Tempo/Tempo
-          (cd dist && tar -czf "$ASSET" zyroflow)
+          (cd dist && tar -czf "$ASSET" Tempo)
           tar -tzf "dist/$ASSET" | grep -q '^Tempo/Tempo$'
           ldd dist/Tempo/Tempo
 
