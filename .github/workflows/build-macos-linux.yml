@@ -1,0 +1,500 @@
+name: Build ZyroFlow for macOS and Linux
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ZyroFlow-Windows-Test-Build-Pack*.zip"
+      - "ZyroFlow-Feature-Updates.zip"
+      - "zyroflow-smart-enhancements.patch.gz.b64"
+      - "macro-studio-live.patch.gz.b64"
+      - "apply-smart-enhancements.ps1"
+      - ".github/workflows/build-macos-linux.yml"
+      - ".github/workflows/build-windows.yml"
+      - "polish-platform.py"
+      - "discovery-motion.py"
+      - "own-interface.py"
+      - "originality_check.py"
+      - "fix-build.ps1"
+      - "fix-existing-tests.ps1"
+      - "hardware-detection.ps1"
+      - "hardware-ui-upgrade.ps1"
+      - "hardware-renderer-compile-fix.ps1"
+      - "fix-persistent-session.ps1"
+      - "fix-library-live-z-impact.ps1"
+      - "import-macro-files.ps1"
+      - "remove-live-keyboard.ps1"
+      - "low-cpu-idle.ps1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zyroflow-multiplatform-${{ github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            target: aarch64-apple-darwin
+            platform: macos-arm64
+            kind: macos
+            asset: ZyroFlow-1.00-macos-arm64.dmg
+            arch: arm64
+          - os: macos-26-intel
+            target: x86_64-apple-darwin
+            platform: macos-x86_64
+            kind: macos
+            asset: ZyroFlow-1.00-macos-x86_64.dmg
+            arch: x86_64
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x86_64
+            kind: linux
+            asset: ZyroFlow-1.00-linux-x86_64.tar.gz
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libgtk-3-dev \
+            libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxfixes-dev libxrender-dev libxext-dev \
+            libegl1-mesa-dev libgl1-mesa-dev libudev-dev libdbus-1-dev libasound2-dev pkg-config cmake
+
+      - name: Extract desktop source pack
+        shell: pwsh
+        run: |
+          $archives = Get-ChildItem -Path . -File -Filter "ZyroFlow-Windows-Test-Build-Pack*.zip"
+          if (!$archives -or $archives.Count -eq 0) {
+            throw "No ZyroFlow Windows build pack ZIP was found in the repository root."
+          }
+          $archive = $archives | Sort-Object Name -Descending | Select-Object -First 1
+          Write-Host "Using source archive: $($archive.Name)"
+          New-Item -ItemType Directory -Force -Path "workspace" | Out-Null
+          Expand-Archive -Path $archive.FullName -DestinationPath "workspace" -Force
+          if (!(Test-Path "workspace/ZyroFlow/Cargo.toml")) {
+            throw "The ZIP does not contain workspace/ZyroFlow/Cargo.toml."
+          }
+
+      - name: Apply verified source fixes
+        shell: pwsh
+        run: ./fix-build.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Fix activation status race
+        shell: pwsh
+        run: ./fix-activation-race.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Delay successful-login DM until app confirms
+        shell: pwsh
+        run: ./fix-confirmed-login.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply ZyroFlow original UI refresh
+        shell: pwsh
+        run: ./ui-refresh.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply Discovery ownership and ZyroFlow branding
+        shell: pwsh
+        run: ./fix-discovery-branding.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply new ZyroFlow command-header UI
+        shell: pwsh
+        run: ./clean-interface.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply account switching and full authorization wall
+        shell: pwsh
+        run: ./account-access.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Enforce hard authorization wall
+        shell: pwsh
+        run: ./hard-access-wall.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply local device support and hardware UI
+        shell: pwsh
+        run: |
+          ./hardware-detection.ps1 -ProjectPath workspace/ZyroFlow
+          ./hardware-ui-upgrade.ps1 -ProjectPath workspace/ZyroFlow
+          ./hardware-renderer-compile-fix.ps1 -ProjectPath workspace/ZyroFlow
+          ./universal-hardware-compat.ps1 -ProjectPath workspace/ZyroFlow
+      # The renderer fix accepts both legacy and already-updated Mouse::paint call shapes.
+
+      - name: Apply additional workspace controls
+        shell: pwsh
+        run: ./owner-dashboard.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Refresh sign-in and workspace UI; add macOS and Linux device detection
+        run: python3 polish-platform.py workspace/ZyroFlow
+      - name: Validate Python build patch syntax
+        run: python3 -m py_compile polish-platform.py discovery-motion.py own-interface.py
+
+
+      - name: Add Discovery card animations and visible download/like totals
+        run: python3 discovery-motion.py workspace/ZyroFlow
+      - name: Apply the distinct ZyroFlow workspace and animated Discovery redesign
+        run: python3 own-interface.py workspace/ZyroFlow
+
+      - name: Enable persistent activation in native OS credential stores
+        shell: pwsh
+        run: ./fix-persistent-session.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust dependencies and build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            workspace/ZyroFlow/target
+          key: ${{ matrix.platform }}-cargo-${{ runner.os }}-${{ hashFiles('workspace/ZyroFlow/Cargo.lock', 'ZyroFlow-Windows-Test-Build-Pack*.zip') }}
+          restore-keys: |
+            ${{ matrix.platform }}-cargo-${{ runner.os }}-
+
+      - name: Fix release tests and configure ZyroFlow 1.00
+        shell: pwsh
+        run: |
+          ./fix-existing-tests.ps1 -ProjectPath workspace/ZyroFlow
+          ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply approved ZyroFlow feature updates
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath "ZyroFlow-Feature-Updates.zip" -DestinationPath "feature-overlay" -Force
+          $patch = "feature-overlay/feature.patch"
+          if (!(Test-Path $patch)) { throw "Feature update patch is missing." }
+          git apply --check --whitespace=nowarn --directory=workspace/ZyroFlow $patch
+          git apply --whitespace=nowarn --directory=workspace/ZyroFlow $patch
+
+      - name: Apply safe ZyroFlow smart enhancements
+        shell: pwsh
+        run: ./apply-smart-enhancements.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply Macro Studio live input visualizer and ZyroFlow Z entry
+        shell: pwsh
+        run: |
+          $encoded = [IO.File]::ReadAllText("macro-studio-live.patch.gz.b64").Trim()
+          $compressed = [Convert]::FromBase64String($encoded)
+          $input = [IO.MemoryStream]::new($compressed)
+          $gzip = [IO.Compression.GzipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+          $output = [IO.MemoryStream]::new()
+          $gzip.CopyTo($output)
+          $gzip.Dispose()
+          $input.Dispose()
+          $patch = Join-Path $env:RUNNER_TEMP "macro-studio-live.patch"
+          [IO.File]::WriteAllBytes($patch, $output.ToArray())
+          $output.Dispose()
+          # The safe-enhancement layer already installs the Z-entry sound and navigation cue.
+          # Apply all visualizer hunks while accepting only those two already-satisfied overlaps.
+          $applyOutput = & git apply --reject --whitespace=nowarn --directory=workspace/ZyroFlow $patch 2>&1
+          $applyExit = $LASTEXITCODE
+          $rejects = @(Get-ChildItem -Path "workspace/ZyroFlow" -Filter "*.rej" -Recurse -File -ErrorAction SilentlyContinue)
+          if ($rejects.Count -eq 0) {
+            if ($applyExit -ne 0) { throw "Macro Studio patch failed with no inspectable rejected hunks: $applyOutput" }
+          } else {
+            $projectRoot = (Resolve-Path "workspace/ZyroFlow").Path.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+            $rejectedPaths = @($rejects | ForEach-Object { $_.FullName.Substring($projectRoot.Length).Replace("\\","/") } | Sort-Object)
+            $expectedPaths = @("src/gui.rs.rej")
+            if (($rejectedPaths -join "|") -ne ($expectedPaths -join "|")) {
+              throw "Macro Studio patch had unexpected rejected hunks: $($rejectedPaths -join ', ')"
+            }
+            $guiReject = [IO.File]::ReadAllText("workspace/ZyroFlow/src/gui.rs.rej")
+            Write-Host "Macro Studio rejected GUI hunk follows:"
+            Write-Host $guiReject
+            $rejects | Remove-Item -Force
+          }
+
+          # Ensure the Z-entry sound exists in the current source.
+          $soundPath = "workspace/ZyroFlow/src/sound.rs"
+          $sound = [IO.File]::ReadAllText($soundPath)
+          if (!$sound.Contains("pub fn zyro_entry()")) {
+            $navigateMatch = [regex]::Match($sound, '(?m)^pub fn navigate\(\) \{.*\}$')
+            if (!$navigateMatch.Success) { throw "Could not find the navigation sound function." }
+            $entryLines = @(
+              "/// ZyroFlow Z-entry cue, synchronized with the branded logo reveal."
+              "pub fn zyro_entry() {"
+              "    play(&[(349.23, 34), (523.25, 34), (659.25, 42), (987.77, 70), (783.99, 58)], f32::from_bits(UI.load(Ordering::Relaxed)));"
+              "}"
+            )
+            $entry = $entryLines -join [Environment]::NewLine
+            $sound = $sound.Insert($navigateMatch.Index + $navigateMatch.Length, [Environment]::NewLine + $entry)
+            [IO.File]::WriteAllText($soundPath, $sound, [Text.UTF8Encoding]::new($false))
+          }
+
+          # Apply the entry cue inside App::open, using a narrow and version-tolerant edit.
+          $guiPath = "workspace/ZyroFlow/src/gui.rs"
+          $gui = [IO.File]::ReadAllText($guiPath)
+          $openStart = $gui.IndexOf("fn open(&mut self, ctx: &egui::Context, page: Page) {")
+          if ($openStart -lt 0) { throw "Could not locate App::open." }
+          $openEnd = $gui.IndexOf([Environment]::NewLine + "    fn ", $openStart + 10)
+          if ($openEnd -lt 0) { $openEnd = $gui.Length }
+          $openBlock = $gui.Substring($openStart, $openEnd - $openStart)
+          if (!$openBlock.Contains("sound::zyro_entry();")) {
+            $cueLines = @(
+              "if self.ready() && page.loading_label().is_some() && !calm() {"
+              "    sound::zyro_entry();"
+              "} else {"
+              "    sound::navigate();"
+              "}"
+            )
+            $cueBlock = $cueLines -join [Environment]::NewLine
+            $navCall = "sound::navigate();"
+            $navIndex = $openBlock.IndexOf($navCall)
+            if ($navIndex -ge 0) {
+              $openBlock = $openBlock.Remove($navIndex, $navCall.Length).Insert($navIndex, $cueBlock)
+            } else {
+              $pageSlideMatch = [regex]::Match($openBlock, '(?m)^\s*self\.page_slide\s*=.*;$')
+              if (!$pageSlideMatch.Success) { throw "Could not safely insert the Z-entry cue into App::open." }
+              $insertLines = @(
+                "            if self.shot.is_none() {"
+                "                if self.ready() && page.loading_label().is_some() && !calm() {"
+                "                    sound::zyro_entry();"
+                "                } else {"
+                "                    sound::navigate();"
+                "                }"
+                "            }"
+              )
+              $insert = [Environment]::NewLine + ($insertLines -join [Environment]::NewLine)
+              $openBlock = $openBlock.Insert($pageSlideMatch.Index + $pageSlideMatch.Length, $insert)
+            }
+            $gui = $gui.Substring(0, $openStart) + $openBlock + $gui.Substring($openEnd)
+            [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
+          }
+          $gui = [IO.File]::ReadAllText($guiPath)
+          $sound = [IO.File]::ReadAllText($soundPath)
+          if (!$gui.Contains("sound::zyro_entry();") -or !$sound.Contains("pub fn zyro_entry()")) {
+            throw "Z-entry sound integration did not apply."
+          }
+          Write-Host "Applied the Macro Studio visualizer and synchronized the Z-entry animation sound."
+
+          # git apply --reject leaves only the board signature hunk because hardware patching changed nearby context.
+          # Apply that exact signature update manually, while rejecting any unexpected source shape.
+          $guiPath = "workspace/ZyroFlow/src/gui.rs"
+          $gui = [IO.File]::ReadAllText($guiPath)
+          $oldBoardSignature = 'fn board(ui: &mut Ui, macros: &[Macro], awake: bool, carried: bool, t: f32, max_key: f32, layout: &str, side_buttons: u32) -> Option<(usize, Input)> {'
+          $newBoardSignature = @(
+            "fn board("
+            "    ui: &mut Ui,"
+            "    macros: &[Macro],"
+            "    awake: bool,"
+            "    carried: bool,"
+            "    t: f32,"
+            "    max_key: f32,"
+            "    layout: &str,"
+            "    side_buttons: u32,"
+            "    live_inputs: &[Input],"
+            "    interactive: bool,"
+            ") -> Option<(usize, Input)> {"
+          ) -join [Environment]::NewLine
+          if ($gui.Contains($oldBoardSignature)) {
+            $gui = $gui.Replace($oldBoardSignature, $newBoardSignature)
+          } elseif (!$gui.Contains("    live_inputs: &[Input],") -or !$gui.Contains("    interactive: bool,")) {
+            throw "Could not safely apply the missing live-input board parameters."
+          }
+          [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
+
+          # Existing board UI test needs an empty live-input list and interaction enabled.
+          $gui = [IO.File]::ReadAllText($guiPath)
+          $oldBoardTest = 'board(ui, &[], true, false, 0.0, 30.0, "100%", 2);'
+          $newBoardTest = 'board(ui, &[], true, false, 0.0, 30.0, "100%", 2, &[], true);'
+          $boardMatches = [regex]::Matches($gui, [regex]::Escape($oldBoardTest)).Count
+          if ($boardMatches -eq 1) {
+            $gui = $gui.Replace($oldBoardTest, $newBoardTest)
+          } elseif ($boardMatches -ne 0 -or !$gui.Contains($newBoardTest)) {
+            throw "Could not safely update the keyboard/mouse board test call."
+          }
+
+          # Lower background API traffic for small/free-tier usage.
+          # Keep status validation alive, but poll once per minute rather than every 10 seconds.
+          $statusOld = 'const STATUS_INTERVAL: Duration = Duration::from_secs(10);'
+          $statusNew = 'const STATUS_INTERVAL: Duration = Duration::from_secs(60);'
+          if ($gui.Contains($statusOld)) { $gui = $gui.Replace($statusOld, $statusNew) }
+          $failureOld = 'last_success.elapsed() > Duration::from_secs(30)'
+          $failureNew = 'last_success.elapsed() > Duration::from_secs(180)'
+          if ($gui.Contains($failureOld)) { $gui = $gui.Replace($failureOld, $failureNew) }
+          $marketOld = 'last_market_refresh.elapsed() >= Duration::from_secs(20)'
+          $marketNew = 'last_market_refresh.elapsed() >= Duration::from_secs(120)'
+          if ($gui.Contains($marketOld)) { $gui = $gui.Replace($marketOld, $marketNew) }
+
+          if (!$gui.Contains($statusNew)) { throw "Low-usage API status interval was not applied." }
+          if (!$gui.Contains($marketNew)) { throw "Low-usage Discovery refresh interval was not applied." }
+          if (!$gui.Contains($newBoardTest)) { throw "Keyboard/mouse board test fix was not applied." }
+          [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
+          # A nonzero git apply exit is expected only when the single board signature hunk was handled above.
+          $global:LASTEXITCODE = 0
+
+
+      - name: Add live Your Macros keyboard and synchronized Z impact sound
+        shell: pwsh
+        run: ./fix-library-live-z-impact.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Add macro file import and reduce visualizer redraw load
+        shell: pwsh
+        run: ./import-macro-files.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Remove live keyboard polling from Macro Studio
+        shell: pwsh
+        run: ./remove-live-keyboard.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Make idle UI event-driven to reduce CPU usage
+        shell: pwsh
+        run: ./low-cpu-idle.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Run originality and license review gate
+        run: python3 originality_check.py --project workspace/ZyroFlow --repo-root . --output originality-review.md
+
+      - name: Upload originality and license review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZyroFlow-Originality-License-Review-${{ matrix.platform }}
+          path: originality-review.md
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Verify release version
+        run: |
+          grep -q '^version = "1.0.0"$' workspace/ZyroFlow/Cargo.toml
+          echo "Building ZyroFlow 1.00 for ${{ matrix.platform }}"
+
+      - name: Build ZyroFlow
+        working-directory: workspace/ZyroFlow
+        env:
+          ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
+        run: cargo build --release --target "${{ matrix.target }}"
+
+      - name: Run automated tests
+        working-directory: workspace/ZyroFlow
+        env:
+          ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
+        run: cargo test --release --target "${{ matrix.target }}"
+
+      - name: Verify executable version
+        working-directory: workspace/ZyroFlow
+        run: |
+          ./target/${{ matrix.target }}/release/zyroflow --version | tee version.txt
+          grep -q "zyroflow 1.0.0" version.txt
+
+      - name: Package macOS application
+        if: matrix.kind == 'macos'
+        env:
+          VERSION: "1.0.0"
+          ASSET: ${{ matrix.asset }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          app="dist/image/ZyroFlow.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp "workspace/ZyroFlow/target/${{ matrix.target }}/release/zyroflow" "$app/Contents/MacOS/zyroflow"
+          chmod +x "$app/Contents/MacOS/zyroflow"
+
+          "$app/Contents/MacOS/zyroflow" icon icon.png
+          mkdir icon.iconset
+          for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" icon.png --out "icon.iconset/icon_$size"x"$size.png" >/dev/null
+            double=$((size * 2))
+            sips -z "$double" "$double" icon.png --out "icon.iconset/icon_$size"x"$size@2x.png" >/dev/null
+          done
+          iconutil -c icns icon.iconset -o "$app/Contents/Resources/ZyroFlow.icns"
+
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>ZyroFlow</string>
+            <key>CFBundleDisplayName</key><string>ZyroFlow</string>
+            <key>CFBundleIdentifier</key><string>dev.zyroflow.desktop</string>
+            <key>CFBundleExecutable</key><string>zyroflow</string>
+            <key>CFBundleIconFile</key><string>ZyroFlow</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+            <key>CFBundleShortVersionString</key><string>$VERSION</string>
+            <key>CFBundleVersion</key><string>$VERSION</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          EOF
+
+          # Ad-hoc signing is not Developer ID signing or notarization.
+          codesign --force --deep --sign - "$app"
+          mkdir -p dist/image
+          cp workspace/ZyroFlow/LICENSE dist/image/LICENSE.txt
+          cp THIRD-PARTY-NOTICES.md dist/image/THIRD-PARTY-NOTICES.txt
+          cp workspace/ZyroFlow/README.md dist/image/UPSTREAM-README.txt
+          cat > dist/image/READ-ME-FIRST.txt <<'EOF'
+          ZyroFlow 1.00 — macOS
+
+          Move ZyroFlow.app to Applications. The first launch may require you to
+          approve the app in macOS privacy settings. Grant Accessibility and
+          Input Monitoring permission so global macro triggers can work.
+
+          This build is ad-hoc signed and is not Developer ID notarized.
+          macOS may require you to approve opening it in Privacy & Security.
+
+          Keep LICENSE.txt and THIRD-PARTY-NOTICES.txt with the app.
+          EOF
+          ln -s /Applications dist/image/Applications
+          hdiutil create -volname "ZyroFlow $VERSION" -srcfolder dist/image -ov -format UDZO "dist/$ASSET"
+          hdiutil verify "dist/$ASSET"
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/zyroflow" --version | grep -q "zyroflow $VERSION"
+
+      - name: Package Linux application
+        if: matrix.kind == 'linux'
+        env:
+          VERSION: "1.0.0"
+          ASSET: ${{ matrix.asset }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/zyroflow
+          cp "workspace/ZyroFlow/target/${{ matrix.target }}/release/zyroflow" dist/zyroflow/zyroflow
+          cp workspace/ZyroFlow/LICENSE dist/zyroflow/LICENSE.txt
+          cp workspace/ZyroFlow/README.md dist/zyroflow/UPSTREAM-README.txt
+          cp THIRD-PARTY-NOTICES.md dist/zyroflow/THIRD-PARTY-NOTICES.txt
+          cat > dist/zyroflow/READ-ME-FIRST.txt <<'EOF'
+          ZyroFlow 1.00 — Linux x86_64
+
+          Extract the archive and run ./zyroflow.
+          Global keyboard and mouse triggers currently require an X11 desktop session.
+          Wayland global input support is not available in this build.
+
+          Persistent sign-in uses the Secret Service API. A working D-Bus session and
+          a Secret Service provider such as GNOME Keyring or KWallet are required.
+          On systems without these components, secure activation storage may not
+          be available.
+
+          This is a modified derivative. Keep all license and attribution notices.
+          EOF
+          chmod +x dist/zyroflow/zyroflow
+          (cd dist && tar -czf "$ASSET" zyroflow)
+          tar -tzf "dist/$ASSET" | grep -q '^zyroflow/zyroflow$'
+          ldd dist/zyroflow/zyroflow
+
+      - name: Upload platform build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZyroFlow-1.00-${{ matrix.platform }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 14
