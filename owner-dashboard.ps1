@@ -136,6 +136,10 @@ $ownerMethods = @'
             return self.owner_denied(ui);
         }
 
+        egui::ScrollArea::vertical()
+            .id_salt("owner-dashboard-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
         let ctx = ui.ctx().clone();
         let mut refresh = false;
         head(ui, "Owner Dashboard", "Private controls for the Discovery catalogue", 650.0, |ui| {
@@ -223,7 +227,7 @@ $ownerMethods = @'
         if found.is_empty() {
             ui.label(RichText::new(if self.fetching { "Waiting for the Discovery catalogue..." } else { "No matching Discovery entries." }).color(MUTED));
         } else {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.vertical(|ui| {
                 for m in &found {
                     let id = m.id.unwrap_or_default();
                     ui.group(|ui| {
@@ -281,6 +285,7 @@ $ownerMethods = @'
                 self.call(&ctx, move || Reply::Removed(id, name, api::remove(&token, id)));
             }
         }
+        });
     }
 
 '@
