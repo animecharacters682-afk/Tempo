@@ -5,6 +5,26 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+function Normalize-LineEndings([string]$Value) {
+    return $Value.Replace("`r`n", "`n").Replace("`r", "`n")
+}
+
+function Test-NormalizedContains([string]$Source, [string]$Pattern) {
+    $normalizedSource = Normalize-LineEndings $Source
+    $normalizedPattern = Normalize-LineEndings $Pattern
+    return $normalizedSource.Contains($normalizedPattern)
+}
+
+function Replace-NormalizedText([string]$Source, [string]$Old, [string]$New) {
+    $normalizedSource = Normalize-LineEndings $Source
+    $normalizedOld = Normalize-LineEndings $Old
+    $normalizedNew = Normalize-LineEndings $New
+    if (!$normalizedSource.Contains($normalizedOld)) {
+        throw "Expected source snippet was not found after line-ending normalization."
+    }
+    return $normalizedSource.Replace($normalizedOld, $normalizedNew)
+}
 $root = (Resolve-Path -LiteralPath $ProjectPath).Path
 $enginePath = Join-Path $root "src/engine.rs"
 $apiPath = Join-Path $root "src/api.rs"
@@ -15,19 +35,19 @@ foreach ($path in @($enginePath, $apiPath)) {
 $engine = [IO.File]::ReadAllText($enginePath)
 # Normalize source line endings before matching multi-line Rust snippets.
 # Windows ZIP extraction can preserve CRLF while Unix runners use LF.
-$engine = $engine.Replace("`r`n", "`n")
+$engine = Normalize-LineEndings $engine
 $api = [IO.File]::ReadAllText($apiPath)
 
 # Distinguish Tempo-generated input on every desktop platform, not only Windows.
 $oldAtomicImport = 'use std::sync::atomic::{AtomicBool, Ordering::Relaxed};'
 $newAtomicImport = 'use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};'
-if ($engine.Contains($oldAtomicImport)) {
-    $engine = $engine.Replace($oldAtomicImport, $newAtomicImport)
-} elseif (!$engine.Contains($newAtomicImport)) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldAtomicImport)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldAtomicImport -New $newAtomicImport)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern $newAtomicImport)) {
     throw "Could not update the engine atomic imports."
 }
 
-if (!$engine.Contains("fn pressed_index(input: Input) -> usize {") -or !$engine.Contains("const PRESSED_INPUTS: usize")) {
+if (!(Test-NormalizedContains -Source $engine -Pattern "fn pressed_index(input: Input) -> usize {") -or !(Test-NormalizedContains -Source $engine -Pattern "const PRESSED_INPUTS: usize")) {
     throw "The input-index helpers must be installed before release-safety.ps1."
 }
 $sendMarker = "fn send(enigo: &mut Enigo, input: Input, direction: Direction) {"
@@ -49,7 +69,7 @@ fn synthetic_change(input: Input, down: bool) {
 }
 
 '@
-if (!$engine.Contains("static SYNTHETIC_DOWN:")) {
+if (!(Test-NormalizedContains -Source $engine -Pattern "static SYNTHETIC_DOWN:")) {
     $sendAt = $engine.IndexOf($sendMarker)
     if ($sendAt -lt 0) { throw "Could not locate the input sender for synthetic-input tracking." }
     $engine = $engine.Insert($sendAt, $syntheticCode)
@@ -80,9 +100,9 @@ $newIsDown = @'
         #[cfg(not(windows))]
         input.is_down(&self.down.0, &self.down.1)
 '@
-if ($engine.Contains($oldIsDown)) {
-    $engine = $engine.Replace($oldIsDown, $newIsDown)
-} elseif (!$engine.Contains("let hooked_down = hook::DOWN[index].load(Relaxed);")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldIsDown)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldIsDown -New $newIsDown)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "let hooked_down = hook::DOWN[index].load(Relaxed);")) {
     throw "Could not patch the physical-key reader to clear stale lock-screen state."
 }
 
@@ -99,9 +119,9 @@ $newIsHeld = @'
         #[cfg(not(windows))]
         self.is_down(input)
 '@
-if ($engine.Contains($oldIsHeld)) {
-    $engine = $engine.Replace($oldIsHeld, $newIsHeld)
-} elseif (!$engine.Contains("if synthetic_down(input) { return false; }")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldIsHeld)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldIsHeld -New $newIsHeld)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "if synthetic_down(input) { return false; }")) {
     throw "Could not filter generated input while recording or binding keys."
 }
 
@@ -126,9 +146,9 @@ fn send(enigo: &mut Enigo, input: Input, direction: Direction) {
     if generated_up { synthetic_change(input, false); }
 }
 '@
-if ($engine.Contains($oldSend)) {
-    $engine = $engine.Replace($oldSend, $newSend)
-} elseif (!$engine.Contains("if generated_down { synthetic_change(input, true); }")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldSend)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldSend -New $newSend)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "if generated_down { synthetic_change(input, true); }")) {
     throw "Could not wrap Enigo input sends with generated-input tracking."
 }
 
@@ -141,9 +161,9 @@ $newHeld = @'
                             }
                         }
 '@.TrimEnd()
-if ($engine.Contains($oldHeld)) {
-    $engine = $engine.Replace($oldHeld, $newHeld)
-} elseif (!$engine.Contains("held.iter().position(|held| *held == input)")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldHeld)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldHeld -New $newHeld)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "held.iter().position(|held| *held == input)")) {
     throw "Could not make held-input cleanup count each unmatched press."
 }
 
@@ -159,26 +179,26 @@ $newClick = @'
         send(enigo, Input::Mouse(0), Direction::Release);
         if !click_finished { return false; }
 '@
-if ($engine.Contains($oldClick)) {
-    $engine = $engine.Replace($oldClick, $newClick)
-} elseif (!$engine.Contains("let click_finished = rest(Instant::now() + HOLD, stop);")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldClick)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldClick -New $newClick)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "let click_finished = rest(Instant::now() + HOLD, stop);")) {
     throw "Could not guarantee the mouse-up after an interrupted image/point click."
 }
 
 # Keep playback worker handles so graceful shutdown can wait for every input release to finish.
 $oldSharedQuit = "    quit: AtomicBool,"
 $newSharedQuit = "    quit: AtomicBool," + [Environment]::NewLine + "    workers: Mutex<Vec<thread::JoinHandle<()>>>,"
-if ($engine.Contains($oldSharedQuit)) {
-    $engine = $engine.Replace($oldSharedQuit, $newSharedQuit)
-} elseif (!$engine.Contains("workers: Mutex<Vec<thread::JoinHandle<()>>>,") ) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldSharedQuit)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldSharedQuit -New $newSharedQuit)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "workers: Mutex<Vec<thread::JoinHandle<()>>>,") ) {
     throw "Could not add the playback-worker registry."
 }
 
 $oldQuitInit = "            quit: AtomicBool::new(false),"
 $newQuitInit = $oldQuitInit + [Environment]::NewLine + "            workers: Mutex::new(Vec::new()),"
-if ($engine.Contains($oldQuitInit)) {
-    $engine = $engine.Replace($oldQuitInit, $newQuitInit)
-} elseif (!$engine.Contains("workers: Mutex::new(Vec::new()),")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldQuitInit)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldQuitInit -New $newQuitInit)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "workers: Mutex::new(Vec::new()),")) {
     throw "Could not initialize the playback-worker registry."
 }
 
@@ -195,9 +215,9 @@ pub struct Engine {
     watcher: Option<thread::JoinHandle<()>>,
 }
 '@
-if ($engine.Contains($oldEngineFields)) {
-    $engine = $engine.Replace($oldEngineFields, $newEngineFields)
-} elseif (!$engine.Contains("watcher: Option<thread::JoinHandle<()>>,")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldEngineFields)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldEngineFields -New $newEngineFields)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "watcher: Option<thread::JoinHandle<()>>,")) {
     throw "Could not add the watcher thread handle to Engine."
 }
 
@@ -211,9 +231,9 @@ $newStartThread = @'
         let watcher = thread::spawn(move || watch(incoming, theirs));
         Engine { macros, shared, watcher: Some(watcher) }
 '@
-if ($engine.Contains($oldStartThread)) {
-    $engine = $engine.Replace($oldStartThread, $newStartThread)
-} elseif (!$engine.Contains("watcher: Some(watcher)")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldStartThread)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldStartThread -New $newStartThread)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "watcher: Some(watcher)")) {
     throw "Could not retain the engine watcher thread handle."
 }
 
@@ -236,9 +256,9 @@ impl Drop for Engine {
     }
 }
 '@
-if ($engine.Contains($oldDrop)) {
-    $engine = $engine.Replace($oldDrop, $newDrop)
-} elseif (!$engine.Contains("let _ = watcher.join();")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldDrop)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldDrop -New $newDrop)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "let _ = watcher.join();")) {
     throw "Could not replace the fixed-delay shutdown with a joined watcher."
 }
 
@@ -271,9 +291,9 @@ $newSlotStart = @'
         shared.workers.lock().unwrap().push(worker);
     }
 '@
-if ($engine.Contains($oldSlotStart)) {
-    $engine = $engine.Replace($oldSlotStart, $newSlotStart)
-} elseif (!$engine.Contains("shared.workers.lock().unwrap().push(worker);")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldSlotStart)) {
+    $engine = (Replace-NormalizedText -Source $engine -Old $oldSlotStart -New $newSlotStart)
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "shared.workers.lock().unwrap().push(worker);")) {
     throw "Could not register every macro playback worker."
 }
 
@@ -292,11 +312,11 @@ $reapWorkers = @'
             }
         }
 '@
-if (!$engine.Contains("while index < workers.len()")) {
+if (!(Test-NormalizedContains -Source $engine -Pattern "while index < workers.len()")) {
     if (([regex]::Matches($engine, [regex]::Escape($watchLoop))).Count -ne 1) {
         throw "Could not locate the playback watcher loop for worker reaping."
     }
-    $engine = $engine.Replace($watchLoop, $watchLoop + [Environment]::NewLine + $reapWorkers.TrimEnd())
+    $engine = Replace-NormalizedText -Source $engine -Old $watchLoop -New ($watchLoop + "`n" + (Normalize-LineEndings $reapWorkers.TrimEnd()))
 }
 
 $oldWatchEnd = "    slots.iter().for_each(|s| s.stop.stop());"
@@ -307,13 +327,13 @@ $newWatchEnd = @'
         let _ = worker.join();
     }
 '@
-if ($engine.Contains($oldWatchEnd)) {
-    $engine = $engine.Replace($oldWatchEnd, $newWatchEnd.TrimEnd())
-} elseif (!$engine.Contains("for worker in workers")) {
+if ((Test-NormalizedContains -Source $engine -Pattern $oldWatchEnd)) {
+    $engine = Replace-NormalizedText -Source $engine -Old $oldWatchEnd -New ($newWatchEnd.TrimEnd())
+} elseif (!(Test-NormalizedContains -Source $engine -Pattern "for worker in workers")) {
     throw "Could not make the watcher stop and join its remaining playback workers."
 }
 
-if (!$engine.Contains("fn generated_input_state_is_reference_counted()")) {
+if (!(Test-NormalizedContains -Source $engine -Pattern "fn generated_input_state_is_reference_counted()")) {
     $testModule = @'
 
 #[cfg(test)]
@@ -337,11 +357,11 @@ mod release_safety_tests {
     $engine = $engine.TrimEnd() + $testModule
 }
 
-if (!$engine.Contains("let hooked_down = hook::DOWN[index].load(Relaxed);") -or
-    !$engine.Contains("fn synthetic_down(input: Input) -> bool") -or
-    !$engine.Contains("let click_finished = rest(Instant::now() + HOLD, stop);") -or
-    !$engine.Contains("let _ = watcher.join();") -or
-    !$engine.Contains("for worker in workers")) {
+if (!(Test-NormalizedContains -Source $engine -Pattern "let hooked_down = hook::DOWN[index].load(Relaxed);") -or
+    !(Test-NormalizedContains -Source $engine -Pattern "fn synthetic_down(input: Input) -> bool") -or
+    !(Test-NormalizedContains -Source $engine -Pattern "let click_finished = rest(Instant::now() + HOLD, stop);") -or
+    !(Test-NormalizedContains -Source $engine -Pattern "let _ = watcher.join();") -or
+    !(Test-NormalizedContains -Source $engine -Pattern "for worker in workers")) {
     throw "One or more release-safety checks were not applied."
 }
 [IO.File]::WriteAllText($enginePath, $engine, $utf8)
@@ -362,9 +382,9 @@ $newApiBase = @'
         .or_else(|| option_env!("ZYROFLOW_API_URL").map(str::to_owned))
         .unwrap_or_else(|| "https://zyroflowapi.fadehost.app".into());
 '@
-if ($api.Contains($oldApiBase)) {
-    $api = $api.Replace($oldApiBase, $newApiBase)
-} elseif (!$api.Contains('std::env::var("TEMPO_API")') -or !$api.Contains("https://zyroflowapi.fadehost.app")) {
+if ((Test-NormalizedContains -Source $api -Pattern $oldApiBase)) {
+    $api = (Replace-NormalizedText -Source $api -Old $oldApiBase -New $newApiBase)
+} elseif (!(Test-NormalizedContains -Source $api -Pattern 'std::env::var("TEMPO_API")') -or !(Test-NormalizedContains -Source $api -Pattern "https://zyroflowapi.fadehost.app")) {
     throw "Could not update the API configuration defaults."
 }
 [IO.File]::WriteAllText($apiPath, $api, $utf8)
