@@ -1,0 +1,169 @@
+name: Publish Tempo 1.00
+
+on:
+  workflow_run:
+    workflows:
+      - Build Tempo for Windows
+      - Build Tempo for macOS and Linux
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: tempo-release-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find successful platform builds from the same commit
+        id: builds
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const sha = context.payload.workflow_run.head_sha;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            async function latestRun(workflowId) {
+              const runs = await github.paginate(
+                github.rest.actions.listWorkflowRuns,
+                { owner, repo, workflow_id: workflowId, per_page: 100 }
+              );
+              return runs.find(run =>
+                run.head_sha === sha &&
+                run.head_branch === "main" &&
+                run.event === "push"
+              );
+            }
+
+            const windows = await latestRun("build-windows.yml");
+            const macLinux = await latestRun("build-macos-linux.yml");
+
+            if (!windows || !macLinux) {
+              core.info("Both platform workflows must exist for this exact commit.");
+              return;
+            }
+            if (windows.conclusion !== "success" || macLinux.conclusion !== "success") {
+              core.info("Not publishing: Windows and macOS/Linux must both succeed for the same commit.");
+              return;
+            }
+
+            const [winArtifacts, macArtifacts] = await Promise.all([
+              github.rest.actions.listWorkflowRunArtifacts({ owner, repo, run_id: windows.id, per_page: 100 }),
+              github.rest.actions.listWorkflowRunArtifacts({ owner, repo, run_id: macLinux.id, per_page: 100 })
+            ]);
+
+            const requiredWindows = ["Tempo-1.00-Windows-x64"];
+            const requiredMac = [
+              "Tempo-1.00-macos-x86_64",
+              "Tempo-1.00-macos-arm64",
+              "Tempo-1.00-linux-x86_64"
+            ];
+            const winNames = new Set(winArtifacts.data.artifacts.filter(a => !a.expired).map(a => a.name));
+            const macNames = new Set(macArtifacts.data.artifacts.filter(a => !a.expired).map(a => a.name));
+            const missing = [
+              ...requiredWindows.filter(name => !winNames.has(name)),
+              ...requiredMac.filter(name => !macNames.has(name))
+            ];
+            if (missing.length) {
+              core.setFailed("Missing required build artifacts: " + missing.join(", "));
+              return;
+            }
+
+            core.setOutput("windows_run_id", String(windows.id));
+            core.setOutput("mac_linux_run_id", String(macLinux.id));
+            core.setOutput("source_sha", sha);
+            core.info("All four platform artifacts are present for " + sha + ".");
+
+      - name: Stop when matching builds are not both successful
+        if: ${{ steps.builds.outputs.source_sha == '' }}
+        run: |
+          echo "No release created because matching platform builds are not both successful."
+          exit 0
+
+      - name: Download Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.builds.outputs.windows_run_id }}
+        run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/windows
+
+      - name: Download macOS and Linux packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.builds.outputs.mac_linux_run_id }}
+        run: |
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-x86_64" --dir dist/macos-intel
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-arm64" --dir dist/macos-arm
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-linux-x86_64" --dir dist/linux
+
+      - name: Verify packages and generate checksums
+        id: packages
+        run: |
+          set -euo pipefail
+          mkdir -p dist/assets
+          find dist -type f \\( -name '*.zip' -o -name '*.dmg' -o -name '*.tar.gz' \\) -exec cp {} dist/assets/ \\;
+          mapfile -t ASSETS < <(find dist/assets -maxdepth 1 -type f | sort)
+          if [[ "${#ASSETS[@]}" -ne 4 ]]; then
+            printf 'Expected four platform packages; found %s\\n' "${#ASSETS[@]}"
+            find dist -type f -print
+            exit 1
+          fi
+          (cd dist/assets && sha256sum * > SHA256SUMS.txt)
+          cat dist/assets/SHA256SUMS.txt
+
+      - name: Prepare release notes
+        run: |
+          cat > dist/assets/RELEASE-NOTES.md <<'EOF'
+          ## Tempo 1.00
+
+          Builds from one source commit, with successful platform build and test workflows.
+
+          **Packages**
+          - Windows x64 portable ZIP
+          - macOS Intel DMG
+          - macOS Apple Silicon DMG
+          - Linux x86_64 TAR.GZ
+
+          **Platform notes**
+          - Windows is a portable app, not an installer; SmartScreen may warn because the app is unsigned.
+          - macOS builds are ad-hoc signed and are not Developer ID notarized. macOS privacy permissions are required for global input.
+          - Linux global input currently requires an X11 session; Wayland global input is not included.
+
+          **Licensing and distribution**
+          - Keep the bundled LICENSE and THIRD-PARTY-NOTICES files with the application.
+          - This is a free, non-commercial release. The bundled upstream notices contain a no-sale restriction; do not sell these builds or include them in paid bundles without written permission from the relevant rights holder.
+          - The release does not claim that reused third-party code is independently authored or copyright-free.
+
+          SHA256 checksums are included in SHA256SUMS.txt.
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.builds.outputs.source_sha }}
+          TAG: v1.0.0
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite it."
+            exit 0
+          fi
+          TAG_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha' 2>/dev/null || true)"
+          if [[ -n "$TAG_SHA" && "$TAG_SHA" != "$SOURCE_SHA" ]]; then
+            echo "::error::Tag $TAG already points to a different object."
+            exit 1
+          fi
+          gh release create "$TAG" \
+            dist/assets/*.zip dist/assets/*.dmg dist/assets/*.tar.gz \
+            dist/assets/SHA256SUMS.txt dist/assets/RELEASE-NOTES.md \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SOURCE_SHA" \
+            --title "Tempo 1.00" \
+            --notes-file dist/assets/RELEASE-NOTES.md \
+            --latest
