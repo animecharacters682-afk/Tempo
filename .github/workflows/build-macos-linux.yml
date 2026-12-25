@@ -25,6 +25,7 @@ on:
       - "import-macro-files.ps1"
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
+      - "release-safety.ps1"
       - "rebrand-tempo.ps1"
 
 permissions:
@@ -359,6 +360,10 @@ jobs:
       - name: Make idle UI event-driven to reduce CPU usage
         shell: pwsh
         run: ./low-cpu-idle.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply release-safety input and shutdown fixes
+        shell: pwsh
+        run: ./release-safety.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Apply Tempo branding and T logo
         shell: pwsh
