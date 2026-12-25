@@ -109,6 +109,9 @@ Write-Utf8 $widgetsPath $widgets
 $guiPath = Join-Path $src "gui.rs"
 $gui = Read-Utf8 $guiPath
 $gui = $gui.Replace("sound::zyro_entry()", "sound::tempo_entry()").Replace("sound::zyro_impact()", "sound::tempo_impact()")
+# The logo texture remains stored under its existing internal field name.
+$gui = $gui.Replace("self.tempo.get_or_insert_with(mark)", "self.zyroflow.get_or_insert_with(mark)")
+if ($gui.Contains("self.tempo.get_or_insert_with(mark)")) { throw "Tempo logo texture field rename was not reconciled." }
 $gui = $gui.Replace("Z page-entry intro", "T page-entry intro").Replace("Z-entry", "T-entry")
 # The saved macro import action stays neutral; the new extension is offered alongside legacy formats.
 $gui = $gui.Replace('add_filter("Macro files", &["lore"])', 'add_filter("Macro files", &["tempo", "lore", "zyroflow"])')
