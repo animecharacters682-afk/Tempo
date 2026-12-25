@@ -75,6 +75,7 @@ Get-ChildItem -LiteralPath $src -Filter "*.rs" -Recurse -File | ForEach-Object {
     # Keep existing local app data and persisted preferences; upgrading must not hide saved macros.
     $text = $text.Replace('storage_dir("Tempo")', 'storage_dir("ZyroFlow")')
     $text = $text.Replace('"Tempo.account.preferences"', '"zyroflow.account.preferences"')
+    $text = $text.Replace('"tempo.account.preferences"', '"zyroflow.account.preferences"')
     $text = $text.Replace('eframe::storage_dir("Tempo")', 'eframe::storage_dir("ZyroFlow")')
 
     # New files use .tempo. Old .lore and .zyroflow files remain readable.
