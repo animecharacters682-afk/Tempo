@@ -129,6 +129,21 @@ if (Test-Path -LiteralPath $obsoleteImpactAsset) {
 $widgetsPath = Join-Path $src "widgets.rs"
 $widgets = Read-Utf8 $widgetsPath
 $widgets = $widgets.Replace("four Z pieces", "four T pieces").Replace("Z pieces", "T pieces").Replace("Z-piece", "T-piece")
+# Restore the original style-specific landing times. The short synthesized punch cue is
+# played at each style's own impact keyframe; no shared extended-audio duration is needed.
+$oldFullTimingAssertion = 'assert_eq!(intro.landing(), MOVE.1, "Every intro style must land with the full Tempo intro sound.");'
+$newOriginalTimingAssertion = 'assert!(intro.landing() > MOVE.0 && intro.landing() <= MOVE.1, "The original style-specific landing must remain within the flight window.");'
+$oldTimingCount = [regex]::Matches($widgets, [regex]::Escape($oldFullTimingAssertion)).Count
+if ($oldTimingCount -eq 1) {
+    $widgets = $widgets.Replace($oldFullTimingAssertion, $newOriginalTimingAssertion)
+} elseif ($oldTimingCount -ne 0 -or !$widgets.Contains($newOriginalTimingAssertion)) {
+    throw "Could not restore the original style-specific T animation landing test."
+}
+$widgets = $widgets.Replace(
+    "every_style_lands_with_the_full_intro_sound_without_rerolling",
+    "every_style_uses_its_original_impact_keyframe_without_rerolling"
+)
+
 
 Write-Utf8 $widgetsPath $widgets
 
