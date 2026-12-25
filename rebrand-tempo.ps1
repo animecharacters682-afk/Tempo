@@ -292,28 +292,25 @@ foreach ($path in @((Join-Path $src "gui.rs"), (Join-Path $src "instance.rs"), (
 }
 
 
-# Align the animation test with the intentional shared landing time used by the full-length T sound.
-$oldLandingChecks = @'
-            if style == IntroStyle::V1 {
-                assert_eq!(intro.landing(), MOVE.1);
-                assert_eq!(intro.origins(room), FROM.map(|side| vec2(side * TRAVEL, 0.0)));
-                assert_eq!(intro.origins(room), other.origins(room));
-            } else {
-                assert!(intro.landing() < MOVE.1);
-                assert_ne!(intro.origins(room), other.origins(room));
-            }
-'@
-$newLandingChecks = @'
-            assert_eq!(intro.landing(), MOVE.1, "Every intro style must land with the full Tempo intro sound.");
-            if style == IntroStyle::V1 {
-                assert_eq!(intro.origins(room), FROM.map(|side| vec2(side * TRAVEL, 0.0)));
-                assert_eq!(intro.origins(room), other.origins(room));
-            } else {
-                assert_ne!(intro.origins(room), other.origins(room));
-            }
-'@
-if ($widgets.Contains($oldLandingChecks)) {
-    $widgets = $widgets.Replace($oldLandingChecks, $newLandingChecks)
+# Every Tempo intro style now shares MOVE.1 so the full-length T cue lands with the T mark.
+$oldLandingAssertion = 'assert!(intro.landing() < MOVE.1);'
+$newLandingAssertion = 'assert_eq!(intro.landing(), MOVE.1, "Every intro style must land with the full Tempo intro sound.");'
+$landingAssertionCount = ([regex]::Matches($widgets, [regex]::Escape($oldLandingAssertion))).Count
+if ($landingAssertionCount -eq 1) {
+    $widgets = $widgets.Replace($oldLandingAssertion, $newLandingAssertion)
+} elseif ($landingAssertionCount -ne 0 -or !$widgets.Contains($newLandingAssertion)) {
+    throw "Could not update the exact stale intro landing assertion."
+}
+$widgets = $widgets.Replace(
+    "fn v1_keeps_its_flight_and_remixes_land_earlier_without_rerolling()",
+    "fn every_style_lands_with_the_full_intro_sound_without_rerolling()"
+)
+if (!$widgets.Contains("fn every_style_lands_with_the_full_intro_sound_without_rerolling()")) {
+    throw "The updated intro timing test name is missing."
+}
+Write-Utf8 $widgetsPath $widgets
+
+$widgets = $widgets.Replace($oldLandingChecks, $newLandingChecks)
 } elseif (!$widgets.Contains('assert_eq!(intro.landing(), MOVE.1, "Every intro style must land with the full Tempo intro sound.");')) {
     throw "Could not update the stale intro timing test after synchronizing the T sound."
 }
