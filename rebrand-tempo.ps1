@@ -131,15 +131,38 @@ $widgets = Read-Utf8 $widgetsPath
 $widgets = $widgets.Replace("four Z pieces", "four T pieces").Replace("Z pieces", "T pieces").Replace("Z-piece", "T-piece")
 # Restore the original style-specific landing times. The short synthesized punch cue is
 # played at each style's own impact keyframe; no shared extended-audio duration is needed.
-$fullSfxTimingPattern = '(?m)^[ \t]*assert_eq!\(\s*intro\.landing\(\)\s*,\s*MOVE\.1\s*,\s*"Every intro style must land with the full Tempo intro sound\."\s*\)\s*;\s*$'
-$newOriginalTimingAssertion = 'assert!(intro.landing() > MOVE.0 && intro.landing() <= MOVE.1, "The original style-specific landing must remain within the flight window.");'
-$timingMatches = [regex]::Matches($widgets, $fullSfxTimingPattern).Count
-if ($timingMatches -eq 1) {
-    $widgets = [regex]::Replace($widgets, $fullSfxTimingPattern, $newOriginalTimingAssertion, 1)
-} elseif ($timingMatches -ne 0 -or !$widgets.Contains($newOriginalTimingAssertion)) {
-    throw "Could not restore the original style-specific T animation landing test."
+$obsoleteTestSignature = "fn every_style_lands_with_the_full_intro_sound_without_rerolling() {"
+$newOriginalTimingTest = @'
+    #[test]
+    fn every_style_uses_its_original_impact_keyframe_without_rerolling() {
+        let room = vec2(780.0, 520.0);
+        for style in IntroStyle::ALL {
+            let intro = LogoIntro { style, seed: 0 };
+            let other = LogoIntro { style, seed: u32::MAX };
+            assert_eq!(intro.impact_time(), intro.landing());
+            assert!(intro.landing() > MOVE.0 && intro.landing() <= MOVE.1);
+            if style == IntroStyle::V1 {
+                assert_eq!(intro.landing(), MOVE.1);
+            } else {
+                assert_ne!(intro.origins(room), other.origins(room));
+            }
+        }
+    }
+'@
+
+$obsoleteTestAt = $widgets.IndexOf($obsoleteTestSignature)
+if ($obsoleteTestAt -ge 0) {
+    $testAttributeAt = $widgets.LastIndexOf("#[test]", $obsoleteTestAt)
+    $testEndMarker = $lf + "    }"
+    $testEndAt = $widgets.IndexOf($testEndMarker, $obsoleteTestAt)
+    if ($testAttributeAt -lt 0 -or $testEndAt -lt $obsoleteTestAt) {
+        throw "Could not bound the obsolete full-SFX timing test."
+    }
+    $testEndAt += $testEndMarker.Length
+    $widgets = $widgets.Remove($testAttributeAt, $testEndAt - $testAttributeAt).Insert($testAttributeAt, $newOriginalTimingTest.TrimEnd())
+} elseif (!$widgets.Contains("fn every_style_uses_its_original_impact_keyframe_without_rerolling()")) {
+    throw "Could not find the old or restored animation timing regression test."
 }
-$widgets = $widgets.Replace(
     "every_style_lands_with_the_full_intro_sound_without_rerolling",
     "every_style_uses_its_original_impact_keyframe_without_rerolling"
 )
