@@ -64,8 +64,8 @@ $testAddition = @'
     fn authenticated_status_requires_an_explicit_authorization_boolean() {
         assert!(parse_client_status(br#"{"macros_disabled":false}"#, true).is_none());
         assert!(parse_client_status(br#"{"authorized":"true"}"#, true).is_none());
-        assert!(parse_client_status(br#"{"authorized":false}"#, true).is_some_and(|status| !status.authorized));
-        assert!(parse_client_status(br#"{"authorized":true}"#, true).is_some_and(|status| status.authorized));
+        assert!(parse_client_status(br#"{"macros_disabled":false,"authorized":false}"#, true).is_some_and(|status| !status.authorized));
+        assert!(parse_client_status(br#"{"macros_disabled":false,"authorized":true}"#, true).is_some_and(|status| status.authorized));
         assert!(parse_client_status(br#"{"macros_disabled":false}"#, false).is_some());
     }
 
