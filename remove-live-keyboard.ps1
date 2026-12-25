@@ -20,6 +20,8 @@ $libraryEnd = $gui.IndexOf("    fn take_recording(", $libraryStart)
 if ($libraryEnd -lt 0) { throw "Could not locate the end of the Your Macros page." }
 $library = $gui.Substring($libraryStart, $libraryEnd - $libraryStart)
 
+# The old combined patch also wired the live board here. Keep that visual behavior
+# without applying its rejected sound changes.
 $liveCall = "detected_mouse_side_buttons, &live_inputs, true)"
 $staticCall = "detected_mouse_side_buttons, &[], true)"
 $liveCount = [regex]::Matches($library, [regex]::Escape($liveCall)).Count
@@ -29,8 +31,17 @@ if ($liveCount -eq 0 -and $staticCount -eq 2) {
 } elseif ($liveCount -ne 2 -or $staticCount -ne 0) {
     throw "Expected two live keyboard board calls on Your Macros; found live=$liveCount static=$staticCount."
 }
+
+# Ensure the held-input snapshot is refreshed by Your Macros itself.
+if (!$library.Contains("let live_inputs = self.engine.held_inputs();")) {
+    $librarySignature = "    fn library(&mut self, ui: &mut Ui, paused: bool) {"
+    if ([regex]::Matches($library, [regex]::Escape($librarySignature)).Count -ne 1) {
+        throw "Could not safely insert the Your Macros live-input snapshot."
+    }
+    $library = $library.Replace($librarySignature, $librarySignature + $nl + "        let live_inputs = self.engine.held_inputs();")
+}
 if (!$library.Contains("let live_inputs = self.engine.held_inputs();") -or
-    !$library.Contains("request_repaint_after(Duration::from_millis(33))")) {
+    !$library.Contains("ui.ctx().request_repaint_after(Duration::from_millis(33));")) {
     throw "Your Macros live keyboard monitor must remain enabled at 30 Hz."
 }
 
