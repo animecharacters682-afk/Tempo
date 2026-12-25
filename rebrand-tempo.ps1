@@ -108,72 +108,18 @@ Get-ChildItem -LiteralPath $src -Filter "*.rs" -Recurse -File | ForEach-Object {
     Write-Utf8 $path $text
 }
 
-# Rename the Z sound cue functions after the existing build patches have installed them.
-$soundPath = Join-Path $src "sound.rs"
-$sound = Read-Utf8 $soundPath
-$sound = $sound.Replace("zyro_entry", "tempo_entry").Replace("zyro_impact", "tempo_impact")
-$sound = $sound.Replace("signature Z-entry", "signature T-entry").Replace("Z pieces meet", "T pieces meet")
-
-# Keep the original locally synthesized punch/impact cue from fix-library-live-z-impact.ps1.
-# The T animation plays that short cue only at its original impact keyframe.
-if (!$sound.Contains("pub fn tempo_impact()") -or !$sound.Contains("rodio::buffer::SamplesBuffer::new(1, RATE, samples)")) {
-    throw "The original synthesized punch SFX was not retained."
-}
-Write-Utf8 $soundPath $sound
-
-$obsoleteImpactAsset = Join-Path $root "assets/tempo-impact.mp3"
-if (Test-Path -LiteralPath $obsoleteImpactAsset) {
-    Remove-Item -LiteralPath $obsoleteImpactAsset -Force
-}
+# Audio is intentionally left untouched during rebranding.
+# Preserve the existing sound source, functions, triggers, and any bundled sound assets.
 
 $widgetsPath = Join-Path $src "widgets.rs"
 $widgets = Read-Utf8 $widgetsPath
 $widgets = $widgets.Replace("four Z pieces", "four T pieces").Replace("Z pieces", "T pieces").Replace("Z-piece", "T-piece")
-# Restore the original style-specific landing times. The short synthesized punch cue is
-# played at each style's own impact keyframe; no shared extended-audio duration is needed.
-$obsoleteTestSignature = "fn every_style_lands_with_the_full_intro_sound_without_rerolling() {"
-$newOriginalTimingTest = @'
-    #[test]
-    fn every_style_uses_its_original_impact_keyframe_without_rerolling() {
-        let room = vec2(780.0, 520.0);
-        for style in IntroStyle::ALL {
-            let intro = LogoIntro { style, seed: 0 };
-            let other = LogoIntro { style, seed: u32::MAX };
-            assert_eq!(intro.impact_time(), intro.landing());
-            assert!(intro.landing() > MOVE.0 && intro.landing() <= MOVE.1);
-            if style == IntroStyle::V1 {
-                assert_eq!(intro.landing(), MOVE.1);
-            } else {
-                assert_ne!(intro.origins(room), other.origins(room));
-            }
-        }
-    }
-'@
-
-$obsoleteTestAt = $widgets.IndexOf($obsoleteTestSignature)
-if ($obsoleteTestAt -ge 0) {
-    $testAttributeAt = $widgets.LastIndexOf("#[test]", $obsoleteTestAt)
-    $testEndMarker = $lf + "    }"
-    $testEndAt = $widgets.IndexOf($testEndMarker, $obsoleteTestAt)
-    if ($testAttributeAt -lt 0 -or $testEndAt -lt $obsoleteTestAt) {
-        throw "Could not bound the obsolete full-SFX timing test."
-    }
-    $testEndAt += $testEndMarker.Length
-    $widgets = $widgets.Remove($testAttributeAt, $testEndAt - $testAttributeAt).Insert($testAttributeAt, $newOriginalTimingTest.TrimEnd())
-} elseif (!$widgets.Contains("fn every_style_uses_its_original_impact_keyframe_without_rerolling()")) {
-    throw "Could not find the old or restored animation timing regression test."
-}
-    "every_style_lands_with_the_full_intro_sound_without_rerolling",
-    "every_style_uses_its_original_impact_keyframe_without_rerolling"
-)
-
-
+# Preserve each intro style's original animation timing; audio is not coupled to the rebrand.
 Write-Utf8 $widgetsPath $widgets
 
 $guiPath = Join-Path $src "gui.rs"
 $gui = Read-Utf8 $guiPath
-$gui = $gui.Replace("sound::zyro_entry()", "sound::tempo_entry()").Replace("sound::zyro_impact()", "sound::tempo_impact()")
-# Keep the original short punch cue on the T animation's impact keyframe; do not start a replacement sound at logo entry.
+# Leave every existing sound call and trigger unchanged.
 # The logo texture remains stored under its existing internal field name.
 $gui = $gui.Replace("self.tempo.get_or_insert_with(mark)", "self.zyroflow.get_or_insert_with(mark)")
 if ($gui.Contains("self.tempo.get_or_insert_with(mark)")) { throw "Tempo logo texture field rename was not reconciled." }
@@ -284,24 +230,6 @@ foreach ($path in @((Join-Path $src "gui.rs"), (Join-Path $src "instance.rs"), (
     Write-Utf8 $path $text
 }
 
-
-# Every Tempo intro style now shares MOVE.1 so the full-length T cue lands with the T mark.
-$oldLandingAssertion = 'assert!(intro.landing() < MOVE.1);'
-$newLandingAssertion = 'assert_eq!(intro.landing(), MOVE.1, "Every intro style must land with the full Tempo intro sound.");'
-$landingAssertionCount = ([regex]::Matches($widgets, [regex]::Escape($oldLandingAssertion))).Count
-if ($landingAssertionCount -eq 1) {
-    $widgets = $widgets.Replace($oldLandingAssertion, $newLandingAssertion)
-} elseif ($landingAssertionCount -ne 0 -or !$widgets.Contains($newLandingAssertion)) {
-    throw "Could not update the exact stale intro landing assertion."
-}
-$widgets = $widgets.Replace(
-    "fn v1_keeps_its_flight_and_remixes_land_earlier_without_rerolling()",
-    "fn every_style_lands_with_the_full_intro_sound_without_rerolling()"
-)
-if (!$widgets.Contains("fn every_style_lands_with_the_full_intro_sound_without_rerolling()")) {
-    throw "The updated intro timing test name is missing."
-}
-Write-Utf8 $widgetsPath $widgets
 
 # Check each registered Linux macro extension independently. Ordering is not part of the file association contract.
 $filetypePath = Join-Path $src "filetype.rs"
