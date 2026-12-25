@@ -60,7 +60,7 @@ jobs:
         run: |
           $archives = Get-ChildItem -Path . -File -Filter "ZyroFlow-Windows-Test-Build-Pack*.zip"
           if (!$archives -or $archives.Count -eq 0) {
-            throw "No ZyroFlow Windows build pack ZIP was found in the repository root."
+            throw "No Tempo Windows build pack ZIP was found in the repository root."
           }
           $archive = $archives | Sort-Object Name -Descending | Select-Object -First 1
           Write-Host "Using source archive: $($archive.Name)"
@@ -82,15 +82,15 @@ jobs:
         shell: pwsh
         run: ./fix-confirmed-login.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply ZyroFlow original UI refresh
+      - name: Apply Tempo original UI refresh
         shell: pwsh
         run: ./ui-refresh.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply Discovery ownership and ZyroFlow branding
+      - name: Apply Discovery ownership and Tempo branding
         shell: pwsh
         run: ./fix-discovery-branding.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply new ZyroFlow command-header UI
+      - name: Apply new Tempo command-header UI
         shell: pwsh
         run: ./clean-interface.ps1 -ProjectPath workspace/ZyroFlow
 
@@ -130,7 +130,7 @@ jobs:
  
       - name: Add Discovery card animations and visible download/like totals
         run: python discovery-motion.py workspace/ZyroFlow
-      - name: Apply the distinct ZyroFlow workspace and animated Discovery redesign
+      - name: Apply the distinct Tempo workspace and animated Discovery redesign
         run: python own-interface.py workspace/ZyroFlow
 
       - name: Enable persistent activation sessions in native OS credential stores
@@ -158,11 +158,11 @@ jobs:
         shell: pwsh
         run: ./fix-existing-tests.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Configure ZyroFlow 1.00 release metadata
+      - name: Configure Tempo 1.00 release metadata
         shell: pwsh
         run: ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply approved ZyroFlow feature updates
+      - name: Apply approved Tempo feature updates
         shell: pwsh
         run: |
           Expand-Archive -LiteralPath "ZyroFlow-Feature-Updates.zip" -DestinationPath "feature-overlay" -Force
@@ -171,11 +171,11 @@ jobs:
           git apply --check --whitespace=nowarn --directory=workspace/ZyroFlow $patch
           git apply --whitespace=nowarn --directory=workspace/ZyroFlow $patch
 
-      - name: Apply safe ZyroFlow smart enhancements
+      - name: Apply safe Tempo smart enhancements
         shell: pwsh
         run: ./apply-smart-enhancements.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply Macro Studio live input visualizer and ZyroFlow T entry
+      - name: Apply Macro Studio live input visualizer and Tempo T entry
         shell: pwsh
         run: |
           $encoded = [IO.File]::ReadAllText("macro-studio-live.patch.gz.b64").Trim()
@@ -250,7 +250,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ZyroFlow-Originality-License-Review
+          name: Tempo-Originality-License-Review
           path: originality-review.md
           if-no-files-found: warn
           retention-days: 14
@@ -263,21 +263,21 @@ jobs:
           if (!$match -or $match.Matches[0].Groups[1].Value -ne "1.0.0") {
             throw "Expected release version 1.0.0 in Cargo.toml."
           }
-          Write-Host "Building ZyroFlow 1.00 (semantic version 1.0.0)"
+          Write-Host "Building Tempo 1.00 (semantic version 1.0.0)"
 
       - name: Archive patched desktop source
         shell: pwsh
         run: |
-          Compress-Archive -Path "workspace/ZyroFlow/*" -DestinationPath "ZyroFlow-1.00-Source-Review.zip" -Force
+          Compress-Archive -Path "workspace/ZyroFlow/*" -DestinationPath "Tempo-1.00-Source-Review.zip" -Force
 
       - name: Upload temporary source review
         uses: actions/upload-artifact@v4
         with:
-          name: ZyroFlow-1.00-Source-Review
-          path: ZyroFlow-1.00-Source-Review.zip
+          name: Tempo-1.00-Source-Review
+          path: Tempo-1.00-Source-Review.zip
           retention-days: 1
 
-      - name: Build ZyroFlow
+      - name: Build Tempo
         working-directory: workspace/ZyroFlow
         env:
           ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
@@ -298,10 +298,10 @@ jobs:
           $versionOutput = (& $binary --version 2>&1 | Out-String).Trim()
           Write-Host "Version response: $versionOutput"
           if ($versionOutput -ne "tempo 1.0.0") {
-            throw "Expected the release executable to report zyroflow 1.0.0, but received: $versionOutput"
+            throw "Expected the release executable to report tempo 1.0.0, but received: $versionOutput"
           }
 
-      - name: Package ZyroFlow 1.00 portable Windows app
+      - name: Package Tempo 1.00 portable Windows app
         if: success()
         shell: pwsh
         run: |
@@ -310,12 +310,12 @@ jobs:
             throw "The Windows EXE was not produced. Check the build log."
           }
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
-          Copy-Item $binary "dist/ZyroFlow.exe"
+          Copy-Item $binary "dist/Tempo.exe"
           Copy-Item "THIRD-PARTY-NOTICES.md" "dist/THIRD-PARTY-NOTICES.txt"
           Copy-Item "workspace/ZyroFlow/LICENSE" "dist/LICENSE.txt"
           Copy-Item "workspace/ZyroFlow/README.md" "dist/SOURCE-AND-UPSTREAM-NOTICES.txt"
           @'
-          ZyroFlow 1.00 — Windows release candidate
+          Tempo 1.00 — Windows release candidate
 
           This is a portable Windows build, not an installer.
           Windows may display a SmartScreen warning for an unsigned app.
@@ -327,13 +327,13 @@ jobs:
 
           This is a modified derivative. Keep third-party notices with the source. The supplied upstream README includes a no-sale restriction; do not sell or commercially distribute this derivative without written permission from the upstream author.
           '@ | Set-Content -Encoding UTF8 "dist/READ-ME-FIRST.txt"
-          Compress-Archive -Path "dist/ZyroFlow.exe", "dist/READ-ME-FIRST.txt", "dist/THIRD-PARTY-NOTICES.txt", "dist/LICENSE.txt", "dist/SOURCE-AND-UPSTREAM-NOTICES.txt" -DestinationPath "dist/ZyroFlow-1.00-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/Tempo.exe", "dist/READ-ME-FIRST.txt", "dist/THIRD-PARTY-NOTICES.txt", "dist/LICENSE.txt", "dist/SOURCE-AND-UPSTREAM-NOTICES.txt" -DestinationPath "dist/Tempo-1.00-Windows-x64.zip" -Force
 
-      - name: Upload ZyroFlow 1.00 Windows release candidate
+      - name: Upload Tempo 1.00 Windows release candidate
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: ZyroFlow-1.00-Windows-x64
-          path: dist/ZyroFlow-1.00-Windows-x64.zip
+          name: Tempo-1.00-Windows-x64
+          path: dist/Tempo-1.00-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
