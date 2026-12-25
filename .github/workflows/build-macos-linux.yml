@@ -25,6 +25,7 @@ on:
       - "import-macro-files.ps1"
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
+      - "rebrand-tempo.ps1"
 
 permissions:
   contents: read
