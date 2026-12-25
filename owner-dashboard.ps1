@@ -304,53 +304,6 @@ if (!$gui.Contains('Page::Owner => self.owner_dashboard(ui)')) {
 
 
 
-# Put the Owner Dashboard link directly below the macro on/off card, as in the supplied layout.
-# The sidebar uses a bottom-up layout, so this insertion order renders below playback and above the account card.
-$ownerRailButton = '            self.workspace_rail_item(ui, Page::Owner, Icon::Info, "Owner dashboard", "owner");'
-if ($gui.Contains($ownerRailButton)) {
-    $gui = $gui.Replace($ownerRailButton, '')
-}
-$accountAnchor = @'
-                self.account_at(ui, account, true);
-            }
-            ui.add_space(8.0);
-            let (playback, _) = ui.allocate_exact_size(vec2(width, 60.0), Sense::hover());
-'@
-$accountReplacement = @'
-                self.account_at(ui, account, true);
-            }
-            if self.owner_access() {
-                ui.add_space(8.0);
-                self.workspace_rail_item(ui, Page::Owner, Icon::Info, "Owner dashboard", "owner");
-            }
-            ui.add_space(8.0);
-            let (playback, _) = ui.allocate_exact_size(vec2(width, 60.0), Sense::hover());
-'@
-if ($gui.Contains($accountAnchor)) {
-    if (!$gui.Contains('self.workspace_rail_item(ui, Page::Owner, Icon::Info, "Owner dashboard", "owner");')) {
-        $gui = $gui.Replace($accountAnchor, $accountReplacement)
-    }
-} elseif (!$gui.Contains('self.workspace_rail_item(ui, Page::Owner, Icon::Info, "Owner dashboard", "owner");')) {
-    throw "Could not locate the workspace rail account/playback area for the Owner Dashboard entry."
-}
-
-# Allow the whole left rail to scroll when the available window height is short.
-$oldRailShow = '.show(ctx, |ui| self.workspace_rail(ui, t, status.macros_disabled));'
-$newRailShow = @'
-.show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("tempo-owner-sidebar-scroll")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| self.workspace_rail(ui, t, status.macros_disabled));
-            });
-'@
-if ($gui.Contains($oldRailShow)) {
-    $gui = $gui.Replace($oldRailShow, $newRailShow.Trim())
-} elseif (!$gui.Contains('tempo-owner-sidebar-scroll')) {
-    throw "Could not locate the left rail panel to make it scrollable."
-}
-
-
 if ($gui.Contains("OWNER_DISCORD_ID") -or $gui -match '\b\d{18,21}\b') {
     throw "The generated desktop client must not contain a Discord owner identifier."
 }
