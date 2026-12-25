@@ -28,6 +28,7 @@ on:
       - "low-cpu-idle.ps1"
       - "release-safety.ps1"
       - "rebrand-tempo.ps1"
+      - "preserve-original-sounds.ps1"
 
 permissions:
   contents: read
@@ -192,7 +193,7 @@ jobs:
         shell: pwsh
         run: ./apply-smart-enhancements.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply Macro Studio live input visualizer and Tempo T entry
+      - name: Apply Macro Studio live input visualizer
         shell: pwsh
         run: |
           $encoded = [IO.File]::ReadAllText("macro-studio-live.patch.gz.b64").Trim()
@@ -206,88 +207,8 @@ jobs:
           $patch = Join-Path $env:RUNNER_TEMP "macro-studio-live.patch"
           [IO.File]::WriteAllBytes($patch, $output.ToArray())
           $output.Dispose()
-          # The safe-enhancement layer already installs the T-entry sound and navigation cue.
-          # Apply all visualizer hunks while accepting only those two already-satisfied overlaps.
-          $applyOutput = & git apply --reject --whitespace=nowarn --directory=workspace/ZyroFlow $patch 2>&1
-          $applyExit = $LASTEXITCODE
-          $rejects = @(Get-ChildItem -Path "workspace/ZyroFlow" -Filter "*.rej" -Recurse -File -ErrorAction SilentlyContinue)
-          if ($rejects.Count -eq 0) {
-            if ($applyExit -ne 0) { throw "Macro Studio patch failed with no inspectable rejected hunks: $applyOutput" }
-          } else {
-            $projectRoot = (Resolve-Path "workspace/ZyroFlow").Path.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-            $rejectedPaths = @($rejects | ForEach-Object { $_.FullName.Substring($projectRoot.Length).Replace("\\","/") } | Sort-Object)
-            $expectedPaths = @("src/gui.rs.rej")
-            if (($rejectedPaths -join "|") -ne ($expectedPaths -join "|")) {
-              throw "Macro Studio patch had unexpected rejected hunks: $($rejectedPaths -join ', ')"
-            }
-            $guiReject = [IO.File]::ReadAllText("workspace/ZyroFlow/src/gui.rs.rej")
-            Write-Host "Macro Studio rejected GUI hunk follows:"
-            Write-Host $guiReject
-            $rejects | Remove-Item -Force
-          }
-
-          # Ensure the T-entry sound exists in the current source.
-          $soundPath = "workspace/ZyroFlow/src/sound.rs"
-          $sound = [IO.File]::ReadAllText($soundPath)
-          if (!$sound.Contains("pub fn zyro_entry()")) {
-            $navigateMatch = [regex]::Match($sound, '(?m)^pub fn navigate\(\) \{.*\}$')
-            if (!$navigateMatch.Success) { throw "Could not find the navigation sound function." }
-            $entryLines = @(
-              "/// Tempo T-entry cue, synchronized with the branded logo reveal."
-              "pub fn zyro_entry() {"
-              "    play(&[(349.23, 34), (523.25, 34), (659.25, 42), (987.77, 70), (783.99, 58)], f32::from_bits(UI.load(Ordering::Relaxed)));"
-              "}"
-            )
-            $entry = $entryLines -join [Environment]::NewLine
-            $sound = $sound.Insert($navigateMatch.Index + $navigateMatch.Length, [Environment]::NewLine + $entry)
-            [IO.File]::WriteAllText($soundPath, $sound, [Text.UTF8Encoding]::new($false))
-          }
-
-          # Apply the entry cue inside App::open, using a narrow and version-tolerant edit.
-          $guiPath = "workspace/ZyroFlow/src/gui.rs"
-          $gui = [IO.File]::ReadAllText($guiPath)
-          $openStart = $gui.IndexOf("fn open(&mut self, ctx: &egui::Context, page: Page) {")
-          if ($openStart -lt 0) { throw "Could not locate App::open." }
-          $openEnd = $gui.IndexOf([Environment]::NewLine + "    fn ", $openStart + 10)
-          if ($openEnd -lt 0) { $openEnd = $gui.Length }
-          $openBlock = $gui.Substring($openStart, $openEnd - $openStart)
-          if (!$openBlock.Contains("sound::zyro_entry();")) {
-            $cueLines = @(
-              "if self.ready() && page.loading_label().is_some() && !calm() {"
-              "    sound::zyro_entry();"
-              "} else {"
-              "    sound::navigate();"
-              "}"
-            )
-            $cueBlock = $cueLines -join [Environment]::NewLine
-            $navCall = "sound::navigate();"
-            $navIndex = $openBlock.IndexOf($navCall)
-            if ($navIndex -ge 0) {
-              $openBlock = $openBlock.Remove($navIndex, $navCall.Length).Insert($navIndex, $cueBlock)
-            } else {
-              $pageSlideMatch = [regex]::Match($openBlock, '(?m)^\s*self\.page_slide\s*=.*;$')
-              if (!$pageSlideMatch.Success) { throw "Could not safely insert the T-entry cue into App::open." }
-              $insertLines = @(
-                "            if self.shot.is_none() {"
-                "                if self.ready() && page.loading_label().is_some() && !calm() {"
-                "                    sound::zyro_entry();"
-                "                } else {"
-                "                    sound::navigate();"
-                "                }"
-                "            }"
-              )
-              $insert = [Environment]::NewLine + ($insertLines -join [Environment]::NewLine)
-              $openBlock = $openBlock.Insert($pageSlideMatch.Index + $pageSlideMatch.Length, $insert)
-            }
-            $gui = $gui.Substring(0, $openStart) + $openBlock + $gui.Substring($openEnd)
-            [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
-          }
-          $gui = [IO.File]::ReadAllText($guiPath)
-          $sound = [IO.File]::ReadAllText($soundPath)
-          if (!$gui.Contains("sound::zyro_entry();") -or !$sound.Contains("pub fn zyro_entry()")) {
-            throw "T-entry sound integration did not apply."
-          }
-          Write-Host "Applied the Macro Studio visualizer and synchronized the T-entry animation sound."
+          # The T-entry cue is intentionally not installed.
+          Write-Host "Macro Studio visualizer patch applied; existing sound calls are preserved."
 
           # git apply --reject leaves only the board signature hunk because hardware patching changed nearby context.
           # Apply that exact signature update manually, while rejecting any unexpected source shape.
@@ -369,6 +290,10 @@ jobs:
       - name: Apply Tempo branding and T logo
         shell: pwsh
         run: ./rebrand-tempo.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Preserve original sound effects
+        shell: pwsh
+        run: ./preserve-original-sounds.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Run originality and license review gate
         run: python3 originality_check.py --project workspace/ZyroFlow --repo-root . --output originality-review.md
