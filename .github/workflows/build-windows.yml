@@ -1,0 +1,334 @@
+name: Build ZyroFlow for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ZyroFlow-Windows-Test-Build-Pack*.zip"
+      - "ZyroFlow-Feature-Updates.zip"
+      - "zyroflow-smart-enhancements.patch.gz.b64"
+      - "macro-studio-live.patch.gz.b64"
+      - "apply-smart-enhancements.ps1"
+      - ".github/workflows/build-windows.yml"
+      - "fix-build.ps1"
+      - "fix-activation-race.ps1"
+      - "fix-confirmed-login.ps1"
+      - "ui-refresh.ps1"
+      - "fix-discovery-branding.ps1"
+      - "clean-interface.ps1"
+      - "account-access.ps1"
+      - "hard-access-wall.ps1"
+      - "hardware-detection.ps1"
+      - "hardware-ui-upgrade.ps1"
+      - "hardware-renderer-compile-fix.ps1"
+      - "universal-hardware-compat.ps1"
+      - "fix-existing-tests.ps1"
+      - "release-1.00.ps1"
+      - "owner-dashboard.ps1"
+      - "polish-platform.py"
+      - "discovery-motion.py"
+      - "own-interface.py"
+      - "fix-persistent-session.ps1"
+      - "fix-library-live-z-impact.ps1"
+      - "import-macro-files.ps1"
+      - "remove-live-keyboard.ps1"
+      - "low-cpu-idle.ps1"
+      - "README.md"
+      - "THIRD-PARTY-NOTICES.md"
+      - "ORIGINALITY-ROADMAP.md"
+      - "originality_check.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zyroflow-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract desktop source pack
+        shell: pwsh
+        run: |
+          $archives = Get-ChildItem -Path . -File -Filter "ZyroFlow-Windows-Test-Build-Pack*.zip"
+          if (!$archives -or $archives.Count -eq 0) {
+            throw "No ZyroFlow Windows build pack ZIP was found in the repository root."
+          }
+          $archive = $archives | Sort-Object Name -Descending | Select-Object -First 1
+          Write-Host "Using source archive: $($archive.Name)"
+          New-Item -ItemType Directory -Force -Path "workspace" | Out-Null
+          Expand-Archive -Path $archive.FullName -DestinationPath "workspace" -Force
+          if (!(Test-Path "workspace/ZyroFlow/Cargo.toml")) {
+            throw "The ZIP does not contain workspace/ZyroFlow/Cargo.toml."
+          }
+
+      - name: Apply verified source fixes
+        shell: pwsh
+        run: ./fix-build.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Fix activation status race
+        shell: pwsh
+        run: ./fix-activation-race.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Delay successful-login DM until app confirms
+        shell: pwsh
+        run: ./fix-confirmed-login.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply ZyroFlow original UI refresh
+        shell: pwsh
+        run: ./ui-refresh.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply Discovery ownership and ZyroFlow branding
+        shell: pwsh
+        run: ./fix-discovery-branding.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply new ZyroFlow command-header UI
+        shell: pwsh
+        run: ./clean-interface.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply account switching and full authorization wall
+        shell: pwsh
+        run: ./account-access.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Enforce hard authorization wall before all workspace UI
+        shell: pwsh
+        run: ./hard-access-wall.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply local Windows keyboard and mouse detection
+        shell: pwsh
+        run: ./hardware-detection.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Match the macro canvas to detected keyboard and mouse hardware
+        shell: pwsh
+        run: ./hardware-ui-upgrade.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Fix hardware renderer compile errors
+        shell: pwsh
+        run: ./hardware-renderer-compile-fix.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Enable universal keyboard and mouse compatibility
+        shell: pwsh
+        run: ./universal-hardware-compat.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply additional workspace controls
+        shell: pwsh
+        run: ./owner-dashboard.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Refresh the sign-in and workspace UI; add macOS and Linux device support
+        run: python polish-platform.py workspace/ZyroFlow
+      - name: Validate Python build patch syntax
+        run: python -m py_compile polish-platform.py discovery-motion.py own-interface.py
+
+ 
+      - name: Add Discovery card animations and visible download/like totals
+        run: python discovery-motion.py workspace/ZyroFlow
+      - name: Apply the distinct ZyroFlow workspace and animated Discovery redesign
+        run: python own-interface.py workspace/ZyroFlow
+
+      - name: Enable persistent activation sessions in native OS credential stores
+        shell: pwsh
+        run: ./fix-persistent-session.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust dependencies and build output to save free-tier minutes
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            workspace/ZyroFlow/target
+          key: windows-cargo-${{ runner.os }}-${{ hashFiles('workspace/ZyroFlow/Cargo.lock', 'ZyroFlow-Windows-Test-Build-Pack*.zip') }}
+          restore-keys: |
+            windows-cargo-${{ runner.os }}-
+
+      - name: Fix legacy changelog locale and contrast tests
+        shell: pwsh
+        run: ./fix-existing-tests.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Configure ZyroFlow 1.00 release metadata
+        shell: pwsh
+        run: ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply approved ZyroFlow feature updates
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath "ZyroFlow-Feature-Updates.zip" -DestinationPath "feature-overlay" -Force
+          $patch = "feature-overlay/feature.patch"
+          if (!(Test-Path $patch)) { throw "Feature update patch is missing." }
+          git apply --check --whitespace=nowarn --directory=workspace/ZyroFlow $patch
+          git apply --whitespace=nowarn --directory=workspace/ZyroFlow $patch
+
+      - name: Apply safe ZyroFlow smart enhancements
+        shell: pwsh
+        run: ./apply-smart-enhancements.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply Macro Studio live input visualizer and ZyroFlow Z entry
+        shell: pwsh
+        run: |
+          $encoded = [IO.File]::ReadAllText("macro-studio-live.patch.gz.b64").Trim()
+          $compressed = [Convert]::FromBase64String($encoded)
+          $input = [IO.MemoryStream]::new($compressed)
+          $gzip = [IO.Compression.GzipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+          $output = [IO.MemoryStream]::new()
+          $gzip.CopyTo($output)
+          $gzip.Dispose()
+          $input.Dispose()
+          $patch = Join-Path $env:RUNNER_TEMP "macro-studio-live.patch"
+          [IO.File]::WriteAllBytes($patch, $output.ToArray())
+          $output.Dispose()
+          git apply --check --whitespace=nowarn --directory=workspace/ZyroFlow $patch
+          if ($LASTEXITCODE -ne 0) { throw "Macro Studio patch does not apply after smart enhancements." }
+          git apply --whitespace=nowarn --directory=workspace/ZyroFlow $patch
+          if ($LASTEXITCODE -ne 0) { throw "Macro Studio patch failed after smart enhancements." }
+
+          # Existing board UI test needs an empty live-input list and interaction enabled.
+          $guiPath = "workspace/ZyroFlow/src/gui.rs"
+          $gui = [IO.File]::ReadAllText($guiPath)
+          $oldBoardTest = 'board(ui, &[], true, false, 0.0, 30.0, "100%", 2);'
+          $newBoardTest = 'board(ui, &[], true, false, 0.0, 30.0, "100%", 2, &[], true);'
+          $boardMatches = [regex]::Matches($gui, [regex]::Escape($oldBoardTest)).Count
+          if ($boardMatches -eq 1) {
+            $gui = $gui.Replace($oldBoardTest, $newBoardTest)
+          } elseif ($boardMatches -ne 0 -or !$gui.Contains($newBoardTest)) {
+            throw "Could not safely update the keyboard/mouse board test call."
+          }
+
+          # Lower background API traffic for small/free-tier usage.
+          # Keep status validation alive, but poll once per minute rather than every 10 seconds.
+          $statusOld = 'const STATUS_INTERVAL: Duration = Duration::from_secs(10);'
+          $statusNew = 'const STATUS_INTERVAL: Duration = Duration::from_secs(60);'
+          if ($gui.Contains($statusOld)) { $gui = $gui.Replace($statusOld, $statusNew) }
+          $failureOld = 'last_success.elapsed() > Duration::from_secs(30)'
+          $failureNew = 'last_success.elapsed() > Duration::from_secs(180)'
+          if ($gui.Contains($failureOld)) { $gui = $gui.Replace($failureOld, $failureNew) }
+          $marketOld = 'last_market_refresh.elapsed() >= Duration::from_secs(20)'
+          $marketNew = 'last_market_refresh.elapsed() >= Duration::from_secs(120)'
+          if ($gui.Contains($marketOld)) { $gui = $gui.Replace($marketOld, $marketNew) }
+
+          if (!$gui.Contains($statusNew)) { throw "Low-usage API status interval was not applied." }
+          if (!$gui.Contains($marketNew)) { throw "Low-usage Discovery refresh interval was not applied." }
+          if (!$gui.Contains($newBoardTest)) { throw "Keyboard/mouse board test fix was not applied." }
+          [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
+
+      - name: Add live Your Macros keyboard and synchronized Z impact sound
+        shell: pwsh
+        run: ./fix-library-live-z-impact.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Add macro file import and reduce visualizer redraw load
+        shell: pwsh
+        run: ./import-macro-files.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Remove live keyboard polling from Macro Studio
+        shell: pwsh
+        run: ./remove-live-keyboard.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Make idle UI event-driven to reduce CPU usage
+        shell: pwsh
+        run: ./low-cpu-idle.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Run originality and license review gate
+        run: python originality_check.py --project workspace/ZyroFlow --repo-root . --output originality-review.md
+
+      - name: Upload originality and license review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZyroFlow-Originality-License-Review
+          path: originality-review.md
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Verify release version
+        shell: pwsh
+        working-directory: workspace/ZyroFlow
+        run: |
+          $match = Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"$'
+          if (!$match -or $match.Matches[0].Groups[1].Value -ne "1.0.0") {
+            throw "Expected release version 1.0.0 in Cargo.toml."
+          }
+          Write-Host "Building ZyroFlow 1.00 (semantic version 1.0.0)"
+
+      - name: Archive patched desktop source
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "workspace/ZyroFlow/*" -DestinationPath "ZyroFlow-1.00-Source-Review.zip" -Force
+
+      - name: Upload temporary source review
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZyroFlow-1.00-Source-Review
+          path: ZyroFlow-1.00-Source-Review.zip
+          retention-days: 1
+
+      - name: Build ZyroFlow
+        working-directory: workspace/ZyroFlow
+        env:
+          ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Run automated tests
+        working-directory: workspace/ZyroFlow
+        env:
+          ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
+        run: cargo test --release --target x86_64-pc-windows-msvc
+
+      - name: Verify command-line version
+        shell: pwsh
+        working-directory: workspace/ZyroFlow
+        run: |
+          $binary = "target/x86_64-pc-windows-msvc/release/zyroflow.exe"
+          if (!(Test-Path $binary)) { throw "The release executable is missing." }
+          $versionOutput = (& $binary --version 2>&1 | Out-String).Trim()
+          Write-Host "Version response: $versionOutput"
+          if ($versionOutput -ne "zyroflow 1.0.0") {
+            throw "Expected the release executable to report zyroflow 1.0.0, but received: $versionOutput"
+          }
+
+      - name: Package ZyroFlow 1.00 portable Windows app
+        if: success()
+        shell: pwsh
+        run: |
+          $binary = "workspace/ZyroFlow/target/x86_64-pc-windows-msvc/release/zyroflow.exe"
+          if (!(Test-Path $binary)) {
+            throw "The Windows EXE was not produced. Check the build log."
+          }
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Copy-Item $binary "dist/ZyroFlow.exe"
+          Copy-Item "THIRD-PARTY-NOTICES.md" "dist/THIRD-PARTY-NOTICES.txt"
+          Copy-Item "workspace/ZyroFlow/LICENSE" "dist/LICENSE.txt"
+          Copy-Item "workspace/ZyroFlow/README.md" "dist/SOURCE-AND-UPSTREAM-NOTICES.txt"
+          @'
+          ZyroFlow 1.00 — Windows release candidate
+
+          This is a portable Windows build, not an installer.
+          Windows may display a SmartScreen warning for an unsigned app.
+          Only run a build you requested from your own private repository.
+
+          API: https://zyroflowapi.fadehost.app
+
+
+
+          This is a modified derivative. Keep third-party notices with the source. The supplied upstream README includes a no-sale restriction; do not sell or commercially distribute this derivative without written permission from the upstream author.
+          '@ | Set-Content -Encoding UTF8 "dist/READ-ME-FIRST.txt"
+          Compress-Archive -Path "dist/ZyroFlow.exe", "dist/READ-ME-FIRST.txt", "dist/THIRD-PARTY-NOTICES.txt", "dist/LICENSE.txt", "dist/SOURCE-AND-UPSTREAM-NOTICES.txt" -DestinationPath "dist/ZyroFlow-1.00-Windows-x64.zip" -Force
+
+      - name: Upload ZyroFlow 1.00 Windows release candidate
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZyroFlow-1.00-Windows-x64
+          path: dist/ZyroFlow-1.00-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
