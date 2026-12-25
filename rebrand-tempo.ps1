@@ -99,6 +99,38 @@ $soundPath = Join-Path $src "sound.rs"
 $sound = Read-Utf8 $soundPath
 $sound = $sound.Replace("zyro_entry", "tempo_entry").Replace("zyro_impact", "tempo_impact")
 $sound = $sound.Replace("signature Z-entry", "signature T-entry").Replace("Z pieces meet", "T pieces meet")
+
+# Replace the synthetic T landing noise with the user-supplied impact SFX.
+$sfxSource = Join-Path (Get-Location).Path "sfx/tempo-impact.mp3"
+if (!(Test-Path -LiteralPath $sfxSource)) { throw "Missing supplied Tempo impact sound: $sfxSource" }
+$assetsDirectory = Join-Path $root "assets"
+New-Item -ItemType Directory -Force -Path $assetsDirectory | Out-Null
+Copy-Item -LiteralPath $sfxSource -Destination (Join-Path $assetsDirectory "tempo-impact.mp3") -Force
+$impactPattern = '(?ms)^pub fn tempo_impact\(\) \{.*?^\}'
+$impactRegex = [regex]::new($impactPattern)
+if ($impactRegex.Matches($sound).Count -ne 1) { throw "Could not safely find the T animation impact sound function." }
+$impactFunction = @'
+/// The T-piece landing effect, decoded from the supplied short impact recording.
+pub fn tempo_impact() {
+    if !ENABLED.load(Ordering::Relaxed) { return; }
+    let master = f32::from_bits(MASTER.load(Ordering::Relaxed));
+    let ui = f32::from_bits(UI.load(Ordering::Relaxed));
+    let gain = (master * ui * 0.48).clamp(0.0, 0.36);
+    if gain <= 0.001 { return; }
+    std::thread::spawn(move || {
+        let Ok((_stream, handle)) = OutputStream::try_default() else { return };
+        let Ok(sink) = Sink::try_new(&handle) else { return };
+        let audio: &'static [u8] = include_bytes!("../assets/tempo-impact.mp3");
+        let Ok(source) = rodio::Decoder::new(std::io::Cursor::new(audio)) else { return };
+        sink.append(source.amplify(gain));
+        sink.sleep_until_end();
+    });
+}
+'@
+$sound = $impactRegex.Replace($sound, $impactFunction.TrimEnd(), 1)
+$sound = $sound.Replace("Original synthesized Tempo UI sounds. All sounds are generated at runtime; no third-party audio assets.", "Tempo UI sounds with a supplied, embedded impact effect.")
+Write-Utf8 $soundPath $sound
+
 Write-Utf8 $soundPath $sound
 
 $widgetsPath = Join-Path $src "widgets.rs"
