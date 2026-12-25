@@ -24,6 +24,6 @@ Never commit bot tokens, `.env` files, database passwords, API secrets, activati
 
 ## Third-party source and licensing
 
-This project includes a modified desktop source derived in part from the supplied upstream macro application. Preserve the original MIT license and attribution notices included with the source. The supplied source package also records an upstream no-sale restriction; until written permission or qualified legal clarification is obtained, do not sell or commercially distribute this derivative or include it in a paid bundle.
+Tempo is currently a modified derivative, not a clean-room rewrite. It includes a modified desktop source derived in part from the supplied upstream macro application. Preserve the original MIT license and attribution notices included with the source. The supplied source package also records an upstream no-sale restriction; until written permission or qualified legal clarification is obtained, do not sell or commercially distribute this derivative or include it in a paid bundle.
 
 A new product name, logo, interface, disclaimer or credits page does not remove copyright in reused source code. Any clean-room implementation must independently replace all derived expressive code and assets, followed by a source-origin audit and dependency-license review. Obtain qualified legal advice or written permission from the relevant rights holder before any paid distribution.
