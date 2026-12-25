@@ -35,6 +35,7 @@ on:
       - "low-cpu-idle.ps1"
       - "release-safety.ps1"
       - "rebrand-tempo.ps1"
+      - "preserve-original-sounds.ps1"
       - "README.md"
       - "THIRD-PARTY-NOTICES.md"
       - "ORIGINALITY-ROADMAP.md"
@@ -176,7 +177,7 @@ jobs:
         shell: pwsh
         run: ./apply-smart-enhancements.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Apply Macro Studio live input visualizer and Tempo T entry
+      - name: Apply Macro Studio live input visualizer
         shell: pwsh
         run: |
           $encoded = [IO.File]::ReadAllText("macro-studio-live.patch.gz.b64").Trim()
@@ -247,6 +248,10 @@ jobs:
       - name: Apply Tempo branding and T logo
         shell: pwsh
         run: ./rebrand-tempo.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Preserve original sound effects
+        shell: pwsh
+        run: ./preserve-original-sounds.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Run originality and license review gate
         run: python originality_check.py --project workspace/ZyroFlow --repo-root . --output originality-review.md
