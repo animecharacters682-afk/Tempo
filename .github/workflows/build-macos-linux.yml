@@ -26,6 +26,7 @@ on:
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
       - "rebrand-tempo.ps1"
+      - "sfx/tempo-impact.mp3"
 
 permissions:
   contents: read
