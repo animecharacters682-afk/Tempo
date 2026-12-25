@@ -13,6 +13,9 @@ foreach ($path in @($enginePath, $apiPath)) {
     if (!(Test-Path -LiteralPath $path)) { throw "Required source file is missing: $path" }
 }
 $engine = [IO.File]::ReadAllText($enginePath)
+# Normalize source line endings before matching multi-line Rust snippets.
+# Windows ZIP extraction can preserve CRLF while Unix runners use LF.
+$engine = $engine.Replace("`r`n", "`n")
 $api = [IO.File]::ReadAllText($apiPath)
 
 # Distinguish Tempo-generated input on every desktop platform, not only Windows.
