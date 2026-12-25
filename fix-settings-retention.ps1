@@ -113,6 +113,8 @@ $oldLoginReply = @'
 $newLoginReply = @'
                 Reply::LoggedIn(Ok(login)) => {
                     self.logging_in = None;
+                    // Do not let a stale authorization result from the previous token log out this account.
+                    *self.client_status.lock().unwrap() = api::ClientStatus::default();
                     self.keep_settings_for_account(&login);
                     self.switch_account_preferences(&login);
 '@
