@@ -114,12 +114,19 @@ $sound = Read-Utf8 $soundPath
 $sound = $sound.Replace("zyro_entry", "tempo_entry").Replace("zyro_impact", "tempo_impact")
 $sound = $sound.Replace("signature Z-entry", "signature T-entry").Replace("Z pieces meet", "T pieces meet")
 
-# Embed the full, music-reduced 2.48-second T intro sound effect.
-$sfxSource = Join-Path (Get-Location).Path "sfx/tempo-impact.mp3"
-if (!(Test-Path -LiteralPath $sfxSource)) { throw "Missing full Tempo T intro sound: $sfxSource" }
+# Assemble the full music-reduced SFX from small repository parts.
+$sfxDirectory = Join-Path $PSScriptRoot "sfx"
+$sfxParts = @(Get-ChildItem -LiteralPath $sfxDirectory -Filter "tempo-impact-*.b64" -File | Sort-Object Name)
+if ($sfxParts.Count -ne 4) { throw "Expected the four complete Tempo SFX audio parts." }
+$encodedAudio = ($sfxParts | ForEach-Object { [IO.File]::ReadAllText($_.FullName).Trim() }) -join ""
+if ($encodedAudio.Length -ne 7212) { throw "Tempo SFX audio parts have an unexpected combined length." }
+try { $audioBytes = [Convert]::FromBase64String($encodedAudio) } catch { throw "Tempo SFX audio parts could not be decoded: $_" }
+if ($audioBytes.Length -ne 5408 -or $audioBytes[0] -ne 0x49 -or $audioBytes[1] -ne 0x44 -or $audioBytes[2] -ne 0x33) {
+    throw "The complete Tempo SFX asset failed its MP3 size/header check."
+}
 $assetsDirectory = Join-Path $root "assets"
 New-Item -ItemType Directory -Force -Path $assetsDirectory | Out-Null
-Copy-Item -LiteralPath $sfxSource -Destination (Join-Path $assetsDirectory "tempo-impact.mp3") -Force
+[IO.File]::WriteAllBytes((Join-Path $assetsDirectory "tempo-impact.mp3"), $audioBytes)
 $impactPattern = '(?ms)^pub fn tempo_impact\(\) \{.*?^\}'
 $impactRegex = [regex]::new($impactPattern)
 if ($impactRegex.Matches($sound).Count -ne 1) { throw "Could not safely find the T intro sound function." }

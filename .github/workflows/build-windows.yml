@@ -34,7 +34,7 @@ on:
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
       - "rebrand-tempo.ps1"
-      - "sfx/tempo-impact.mp3"
+      - "sfx/tempo-impact-*.b64"
       - "README.md"
       - "THIRD-PARTY-NOTICES.md"
       - "ORIGINALITY-ROADMAP.md"
