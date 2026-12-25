@@ -1,10 +1,6 @@
 name: Publish Tempo 1.00 (Windows)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/publish-release.yml"
   workflow_run:
     workflows:
       - Build Tempo 1.00 for Windows
@@ -16,170 +12,128 @@ permissions:
   contents: write
 
 concurrency:
-  group: tempo-release-windows-${{ github.event.workflow_run.head_sha || github.sha }}
+  group: tempo-release-windows-\${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
+    if: \${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Find the latest successful Windows 1.00 package
+      - name: Verify the successful Windows build artifact
         id: build
         uses: actions/github-script@v7
         with:
           script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            let run = context.eventName === "workflow_run"
-              ? context.payload.workflow_run
-              : null;
-
-            if (!run) {
-              const runs = await github.paginate(
-                github.rest.actions.listWorkflowRuns,
-                { owner, repo, workflow_id: 467678323, branch: "main", per_page: 100 }
-              );
-              run = runs.find(item =>
-                item.head_branch === "main" &&
-                item.event === "push" &&
-                item.conclusion === "success"
-              );
-            }
-
-            if (!run || run.conclusion !== "success" || run.head_branch !== "main" || run.event !== "push") {
-              core.setFailed("No successful Windows release build is available on main.");
+            const run = context.payload.workflow_run;
+            if (run.conclusion !== "success" || run.head_branch !== "main" || run.event !== "push") {
+              core.setFailed("Only a successful Windows push build on main can be published.");
               return;
             }
 
             const { data } = await github.rest.actions.listWorkflowRunArtifacts({
-              owner,
-              repo,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
               run_id: run.id,
               per_page: 100
             });
-
             const artifact = data.artifacts.find(item =>
               item.name === "Tempo-1.00-Windows-x64" && !item.expired
             );
             if (!artifact) {
-              core.setFailed("The successful Windows run does not contain the Tempo 1.00 package.");
-              return;
-            }
-
-            const { data: mainRef } = await github.rest.git.getRef({
-              owner,
-              repo,
-              ref: "heads/main"
-            });
-            const releaseTarget = mainRef.object.sha;
-            const comparison = await github.rest.repos.compareCommits({
-              owner,
-              repo,
-              base: run.head_sha,
-              head: releaseTarget
-            });
-            if (!["ahead", "identical"].includes(comparison.data.status)) {
-              core.setFailed("The verified build commit is not an ancestor of main.");
-              return;
-            }
-            const unexpectedFiles = (comparison.data.files || []).filter(file =>
-              !file.filename.startsWith(".github/workflows/")
-            );
-            if (unexpectedFiles.length) {
-              core.setFailed("Application/source files changed after the verified build: " +
-                unexpectedFiles.map(file => file.filename).join(", "));
+              core.setFailed("The successful Windows build has no Tempo 1.00 package.");
               return;
             }
 
             core.setOutput("run_id", String(run.id));
             core.setOutput("source_sha", run.head_sha);
-            core.setOutput("release_target", releaseTarget);
-            core.info("Verified Windows package from " + run.head_sha +
-              "; release target " + releaseTarget +
-              " differs only in workflow configuration.");
+            core.info("Verified build " + run.id + " at " + run.head_sha);
 
-      - name: Download Windows package
-        if: ${{ steps.build.outputs.source_sha != '' }}
+      - name: Download Windows build package
         env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ steps.build.outputs.run_id }}
+          GH_TOKEN: \${{ github.token }}
+          RUN_ID: \${{ steps.build.outputs.run_id }}
         run: |
           set -euo pipefail
-          mkdir -p dist/windows
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/windows
+          mkdir -p dist/package dist/release
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/package
 
-      - name: Verify package and generate checksum
-        if: ${{ steps.build.outputs.source_sha != '' }}
+      - name: Extract standalone EXE and preserve required notices
         run: |
           set -euo pipefail
-          mapfile -t PACKAGES < <(find dist/windows -maxdepth 2 -type f -name '*.zip' | sort)
-          if [[ "${#PACKAGES[@]}" -ne 1 ]]; then
-            echo "::error::Expected exactly one Windows ZIP; found ${#PACKAGES[@]}."
-            find dist/windows -type f -print
+          mapfile -t PACKAGES < <(find dist/package -maxdepth 2 -type f -name '*.zip' | sort)
+          if [[ "\${#PACKAGES[@]}" -ne 1 ]]; then
+            echo "::error::Expected one verified Windows build ZIP; found \${#PACKAGES[@]}."
+            find dist/package -type f -print
             exit 1
           fi
-          unzip -t "${PACKAGES[0]}"
-          mkdir -p dist/release
-          cp "${PACKAGES[0]}" dist/release/Tempo-1.00-Windows-x64.zip
-          (cd dist/release && sha256sum Tempo-1.00-Windows-x64.zip > SHA256SUMS.txt)
+
+          unzip -t "\${PACKAGES[0]}"
+          mkdir -p dist/unpacked
+          unzip -q "\${PACKAGES[0]}" -d dist/unpacked
+
+          test -s dist/unpacked/Tempo.exe
+          for notice in LICENSE.txt THIRD-PARTY-NOTICES.txt SOURCE-AND-UPSTREAM-NOTICES.txt READ-ME-FIRST.txt; do
+            test -s "dist/unpacked/$notice"
+            cp "dist/unpacked/$notice" "dist/release/$notice"
+          done
+          cp dist/unpacked/Tempo.exe dist/release/Tempo.exe
+
+          # The release must contain a standalone executable, never the ZIP package.
+          test -s dist/release/Tempo.exe
+          if find dist/release -maxdepth 1 -type f -name '*.zip' | grep -q .; then
+            echo "::error::A ZIP package must not be included in the public release."
+            exit 1
+          fi
+
+          (cd dist/release && sha256sum Tempo.exe LICENSE.txt THIRD-PARTY-NOTICES.txt SOURCE-AND-UPSTREAM-NOTICES.txt READ-ME-FIRST.txt > SHA256SUMS.txt)
           cat dist/release/SHA256SUMS.txt
 
       - name: Prepare Windows release notes
-        if: ${{ steps.build.outputs.source_sha != '' }}
         run: |
           cat > dist/release/RELEASE-NOTES.md <<'EOF'
           ## Tempo 1.00 — Windows x64
 
-          **This release contains the Windows x64 portable application only.**
-          macOS and Linux builds are planned for a later release and are not included here.
+          **Download 'Tempo.exe' directly. There is no ZIP download or installer.**
 
-          ### Install
-          1. Download and extract `Tempo-1.00-Windows-x64.zip`.
-          2. Run `Tempo.exe`.
+          ### Run
+          1. Download 'Tempo.exe' and place it in a folder of your choice.
+          2. Keep the included LICENSE and notice text files beside it.
+          3. Run 'Tempo.exe'.
 
-          This is a portable application, not an installer. Windows SmartScreen may show a warning because the executable is unsigned.
+          Windows SmartScreen may show a warning because the executable is unsigned.
 
           ### Included notices
-          Keep `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` with the application. This release is free and non-commercial. The bundled upstream notices include a no-sale restriction; do not sell these builds or include them in paid bundles without written permission from the relevant rights holder.
+          Keep 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', and 'SOURCE-AND-UPSTREAM-NOTICES.txt' with the executable. This release is free and non-commercial. The bundled upstream notices include a no-sale restriction; do not sell these builds or include them in paid bundles without written permission from the relevant rights holder.
 
-          SHA-256 checksum: see `SHA256SUMS.txt`.
+          SHA-256 checksums for the executable and accompanying text files are in 'SHA256SUMS.txt'.
           EOF
 
-      - name: Publish GitHub Release
-        if: ${{ steps.build.outputs.source_sha != '' }}
+      - name: Replace the public 1.00 release with the verified EXE-only build
         env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.build.outputs.source_sha }}
-          RELEASE_TARGET: ${{ steps.build.outputs.release_target }}
+          GH_TOKEN: \${{ github.token }}
+          SOURCE_SHA: \${{ steps.build.outputs.source_sha }}
           TAG: v1.0.0
         run: |
           set -euo pipefail
 
+          # Replace the old ZIP-based release and recreate the tag at this tested source commit.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; leaving it unchanged."
-            exit 0
+            gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
+          else
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
           fi
 
-          TAG_DATA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>/dev/null || true)"
-          TAG_SHA="$(printf '%s' "$TAG_DATA" | jq -r '.object.sha // empty' 2>/dev/null || true)"
-          if [[ -n "$TAG_SHA" ]]; then
-            TAG_TYPE="$(printf '%s' "$TAG_DATA" | jq -r '.object.type // empty')"
-            if [[ "$TAG_TYPE" == "tag" ]]; then
-              TAG_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$TAG_SHA" --jq '.object.sha')"
-            fi
-            if [[ "$TAG_SHA" != "$RELEASE_TARGET" ]]; then
-              echo "::error::Tag $TAG already points to a different commit ($TAG_SHA)."
-              exit 1
-            fi
-          fi
-
-          gh release create "$TAG" \
-            dist/release/Tempo-1.00-Windows-x64.zip \
-            dist/release/SHA256SUMS.txt \
-            dist/release/RELEASE-NOTES.md \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$RELEASE_TARGET" \
-            --title "Tempo 1.00 — Windows x64" \
-            --notes-file dist/release/RELEASE-NOTES.md \
+          gh release create "$TAG" \\
+            dist/release/Tempo.exe \\
+            dist/release/LICENSE.txt \\
+            dist/release/THIRD-PARTY-NOTICES.txt \\
+            dist/release/SOURCE-AND-UPSTREAM-NOTICES.txt \\
+            dist/release/READ-ME-FIRST.txt \\
+            dist/release/SHA256SUMS.txt \\
+            dist/release/RELEASE-NOTES.md \\
+            --repo "$GITHUB_REPOSITORY" \\
+            --target "$SOURCE_SHA" \\
+            --title "Tempo 1.00 — Windows x64" \\
+            --notes-file dist/release/RELEASE-NOTES.md \\
             --latest
