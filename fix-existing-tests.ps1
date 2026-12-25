@@ -65,6 +65,9 @@ $obsoleteTexts = @(
     'Your name on the macros you publish.'
     '{by}, {downloads} downloads'
     'Your macros, made simple.'
+    'Added'
+    'Add to my macros'
+    'Add'
 )
 $localeFiles = @(Get-ChildItem -Path $localeDirectory -Filter "*.json" -File)
 if ($localeFiles.Count -eq 0) { throw "No locale JSON files were found." }
