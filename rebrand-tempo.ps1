@@ -291,4 +291,71 @@ foreach ($path in @((Join-Path $src "gui.rs"), (Join-Path $src "instance.rs"), (
     Write-Utf8 $path $text
 }
 
+
+# Align the animation test with the intentional shared landing time used by the full-length T sound.
+$oldLandingChecks = @'
+            if style == IntroStyle::V1 {
+                assert_eq!(intro.landing(), MOVE.1);
+                assert_eq!(intro.origins(room), FROM.map(|side| vec2(side * TRAVEL, 0.0)));
+                assert_eq!(intro.origins(room), other.origins(room));
+            } else {
+                assert!(intro.landing() < MOVE.1);
+                assert_ne!(intro.origins(room), other.origins(room));
+            }
+'@
+$newLandingChecks = @'
+            assert_eq!(intro.landing(), MOVE.1, "Every intro style must land with the full Tempo intro sound.");
+            if style == IntroStyle::V1 {
+                assert_eq!(intro.origins(room), FROM.map(|side| vec2(side * TRAVEL, 0.0)));
+                assert_eq!(intro.origins(room), other.origins(room));
+            } else {
+                assert_ne!(intro.origins(room), other.origins(room));
+            }
+'@
+if ($widgets.Contains($oldLandingChecks)) {
+    $widgets = $widgets.Replace($oldLandingChecks, $newLandingChecks)
+} elseif (!$widgets.Contains('assert_eq!(intro.landing(), MOVE.1, "Every intro style must land with the full Tempo intro sound.");')) {
+    throw "Could not update the stale intro timing test after synchronizing the T sound."
+}
+$widgets = $widgets.Replace(
+    "fn v1_keeps_its_flight_and_remixes_land_earlier_without_rerolling()",
+    "fn every_style_lands_with_the_full_intro_sound_without_rerolling()"
+)
+if (!$widgets.Contains("fn every_style_lands_with_the_full_intro_sound_without_rerolling()")) {
+    throw "The updated intro timing test name is missing."
+}
+Write-Utf8 $widgetsPath $widgets
+
+# Check each registered Linux macro extension independently. Ordering is not part of the file association contract.
+$filetypePath = Join-Path $src "filetype.rs"
+$filetype = Read-Utf8 $filetypePath
+$mimeAssertionPattern = '(?ms)^(?<indent>[ \t]*)assert!\(\s*mime\.contains\(.*?\);\s*
+
+$mimeAssertionRegex = [regex]::new($mimeAssertionPattern)
+$mimeAssertionMatches = $mimeAssertionRegex.Matches($filetype)
+$mimeAssertions = @'
+        assert!(mime.contains("<glob pattern=\"*.tempo\"/>"), "Missing .tempo MIME glob.");
+        assert!(mime.contains("<glob pattern=\"*.zyroflow\"/>"), "Missing .zyroflow compatibility MIME glob.");
+        assert!(mime.contains("<glob pattern=\"*.lore\"/>"), "Missing .lore compatibility MIME glob.");
+        assert!(mime.contains("type=\"application/x-zyroflow\""), "Missing Tempo macro MIME type.");
+'@
+if ($mimeAssertionMatches.Count -eq 1) {
+    $filetype = $mimeAssertionRegex.Replace($filetype, $mimeAssertions.TrimEnd(), 1)
+} elseif ($mimeAssertionMatches.Count -ne 0) {
+    throw "Found an unexpected number of Linux MIME assertions; refusing to rewrite the wrong test."
+} elseif (!$filetype.Contains('mime.contains("<glob pattern=\"*.tempo\"/>")') -or
+          !$filetype.Contains('mime.contains("<glob pattern=\"*.zyroflow\"/>")') -or
+          !$filetype.Contains('mime.contains("<glob pattern=\"*.lore\"/>")') -or
+          !$filetype.Contains('mime.contains("type=\"application/x-zyroflow\"")')) {
+    throw "The Linux MIME test is neither in the old nor the already-updated expected form."
+}
+$filetype = $filetype.Replace(
+    'MimeType=application/x-lore;\n',
+    'MimeType=application/x-zyroflow;\n'
+).Replace(
+    'MimeType=application/x-tempo;\n',
+    'MimeType=application/x-zyroflow;\n'
+)
+Write-Utf8 $filetypePath $filetype
+
 Write-Host "Applied Tempo branding, T logo, neutral macro import, and legacy macro-file compatibility."
