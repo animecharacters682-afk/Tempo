@@ -493,7 +493,18 @@ jobs:
           EOF
           chmod +x dist/Tempo/Tempo
           (cd dist && tar -czf "$ASSET" Tempo)
-          tar -tzf "dist/$ASSET" | grep -q '^Tempo/Tempo$'
+          tar -tzf "dist/$ASSET" > dist/package-contents.txt
+grep -q '^Tempo/Tempo
+          ldd dist/Tempo/Tempo
+
+      - name: Upload platform build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tempo-1.00-${{ matrix.platform }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 14
+ dist/package-contents.txt
           ldd dist/Tempo/Tempo
 
       - name: Upload platform build
