@@ -279,7 +279,7 @@ def patch_discovery(source: str) -> str:
     source = replace_once(
         source,
         '        let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);',
-        '        let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);\n        let can_pin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin && login.id == "1229435501367267380");',
+        '        let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);\n        let can_pin = admin;',
         "owner-only published macro pin permission",
     )
     source = replace_once(
