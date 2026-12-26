@@ -207,7 +207,6 @@ $aboutNoteReplacement = @'
                 if let Some((current, earlier)) = self.changelog.split_first() {
 '@
 $about = Replace-Once $about $aboutNoteAnchor $aboutNoteReplacement "full-width About update note"
-$about = Replace-Once $about 'ui.label(RichText::new("Check GitHub for the latest stable release.").color(MUTED));' 'ui.label(RichText::new("Check GitHub for the latest stable release.").color(MUTED));' "About update instructions"
 Write-Utf8 $aboutPath $about
 
 # The legacy locale cleanup runs earlier; restore the About button's fallback afterwards.
