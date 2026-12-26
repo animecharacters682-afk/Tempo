@@ -393,10 +393,33 @@ jobs:
           grep -q '^version = "1.0.0"$' workspace/ZyroFlow/Cargo.toml
           echo "Building Tempo 1.00 for ${{ matrix.platform }}"
 
+      - name: Verify Tempo API before building
+        env:
+          TEMPO_API_HEALTH_URL: https://tempoapi.fadehost.app/v1/client-status
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.request
+
+          url = os.environ["TEMPO_API_HEALTH_URL"]
+          try:
+              with urllib.request.urlopen(url, timeout=15) as response:
+                  if response.status != 200:
+                      raise RuntimeError(f"expected HTTP 200, received {response.status}")
+                  status = json.loads(response.read())
+              if not isinstance(status, dict):
+                  raise RuntimeError("health endpoint did not return a JSON object")
+              print("Tempo API health check passed.")
+          except Exception as error:
+              sys.exit(f"Tempo API health check failed. Build stopped rather than producing a client that cannot publish: {error}")
+          PY
+
       - name: Build Tempo
         working-directory: workspace/ZyroFlow
         env:
-          ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
+          ZYROFLOW_API_URL: https://tempoapi.fadehost.app
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
@@ -405,7 +428,7 @@ jobs:
       - name: Run automated tests
         working-directory: workspace/ZyroFlow
         env:
-          ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
+          ZYROFLOW_API_URL: https://tempoapi.fadehost.app
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
