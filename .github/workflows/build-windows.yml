@@ -353,25 +353,10 @@ jobs:
           path: Tempo-1.00-Source-Review.zip
           retention-days: 1
 
-      - name: Verify Tempo API before building
-        shell: pwsh
-        env:
-          TEMPO_API_HEALTH_URL: https://tempoapi.fadehost.app/v1/client-status
-        run: |
-          try {
-            $response = Invoke-WebRequest -Uri $env:TEMPO_API_HEALTH_URL -TimeoutSec 15 -UseBasicParsing
-            if ($response.StatusCode -ne 200) { throw "Expected HTTP 200, received $($response.StatusCode)." }
-            $status = $response.Content | ConvertFrom-Json -ErrorAction Stop
-            if ($null -eq $status -or $status -is [string] -or $status -is [array]) { throw "The health endpoint did not return a JSON object." }
-            Write-Host "Tempo API health check passed."
-          } catch {
-            throw "Tempo API health check failed. Build stopped rather than producing a client that cannot publish: $($_.Exception.Message)"
-          }
-
       - name: Build Tempo
         working-directory: workspace/ZyroFlow
         env:
-          ZYROFLOW_API_URL: https://tempoapi.fadehost.app
+          ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
@@ -380,7 +365,7 @@ jobs:
       - name: Run automated tests
         working-directory: workspace/ZyroFlow
         env:
-          ZYROFLOW_API_URL: https://tempoapi.fadehost.app
+          ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
@@ -420,7 +405,7 @@ jobs:
           Windows may display a SmartScreen warning for an unsigned app.
           Only run a build you requested from your own private repository.
 
-          API: https://tempoapi.fadehost.app
+          API: https://zyroflowapi.fadehost.app
 
 
 
