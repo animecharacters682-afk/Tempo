@@ -179,7 +179,22 @@ jobs:
         shell: pwsh
         run: |
           ./fix-existing-tests.ps1 -ProjectPath workspace/ZyroFlow
-          ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow
+                - name: Validate release PowerShell script syntax
+                  shell: pwsh
+                  run: |
+                    $tokens = $null
+                    $parseErrors = $null
+                    [System.Management.Automation.Language.Parser]::ParseFile(
+                      (Resolve-Path "./release-1.00.ps1"),
+                      [ref]$tokens,
+                      [ref]$parseErrors
+                    ) | Out-Null
+                    if ($parseErrors.Count -gt 0) {
+                      $parseErrors | Format-List *
+                      throw "release-1.00.ps1 contains PowerShell syntax errors."
+                    }
+          
+                    ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Apply approved Tempo feature updates
         shell: pwsh
