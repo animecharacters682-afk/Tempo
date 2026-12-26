@@ -96,8 +96,7 @@ jobs:
               item.name === "Tempo-1.00-Windows-x64" && !item.expired
             );
             const requiredMacLinux = [
-              "Tempo-1.00-macos-arm64",
-              "Tempo-1.00-macos-x86_64",
+              "Tempo-1.00-macos-universal",
               "Tempo-1.00-linux-x86_64"
             ];
             const missing = requiredMacLinux.filter(name =>
@@ -140,42 +139,32 @@ jobs:
           MAC_LINUX_RUN_ID: ${{ steps.builds.outputs.mac_linux_run_id }}
         run: |
           set -euo pipefail
-          mkdir -p dist/windows dist/mac-arm dist/mac-intel dist/linux dist/release
+          mkdir -p dist/windows dist/macos dist/linux dist/release
           gh run download "$WINDOWS_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/windows
-          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-arm64" --dir dist/mac-arm
-          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-x86_64" --dir dist/mac-intel
+          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-universal" --dir dist/macos
           gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-linux-x86_64" --dir dist/linux
 
-      - name: Assemble exactly three platform assets
+      - name: Assemble exactly three native platform assets
         if: steps.builds.outputs.ready == 'true'
         run: |
           set -euo pipefail
 
           mapfile -t WINDOWS_PACKAGES < <(find dist/windows -type f -name 'Tempo-1.00-Windows-x64.zip' | sort)
-          mapfile -t ARM_DMGS < <(find dist/mac-arm -type f -name '*.dmg' | sort)
-          mapfile -t INTEL_DMGS < <(find dist/mac-intel -type f -name '*.dmg' | sort)
+          mapfile -t MACOS_DMGS < <(find dist/macos -type f -name 'Tempo-macOS.dmg' | sort)
           mapfile -t LINUX_PACKAGES < <(find dist/linux -type f -name 'Tempo-1.00-linux-x86_64.tar.gz' | sort)
 
           test "${#WINDOWS_PACKAGES[@]}" -eq 1
-          test "${#ARM_DMGS[@]}" -eq 1
-          test "${#INTEL_DMGS[@]}" -eq 1
+          test "${#MACOS_DMGS[@]}" -eq 1
           test "${#LINUX_PACKAGES[@]}" -eq 1
 
-          cp "${WINDOWS_PACKAGES[0]}" dist/release/Tempo-Windows.zip
+          mkdir -p dist/windows-unpacked
+          unzip -q "${WINDOWS_PACKAGES[0]}" -d dist/windows-unpacked
+          test -s dist/windows-unpacked/Tempo.exe
+          cp dist/windows-unpacked/Tempo.exe dist/release/Tempo.exe
+          file dist/release/Tempo.exe | grep -q 'PE32+ executable'
+
+          cp "${MACOS_DMGS[0]}" dist/release/Tempo-macOS.dmg
           cp "${LINUX_PACKAGES[0]}" dist/release/Tempo-Linux.tar.gz
-          zip -j dist/release/Tempo-macOS.zip "${ARM_DMGS[0]}" "${INTEL_DMGS[0]}"
-
-          # Verify every download and confirm required notices remain bundled.
-          unzip -t dist/release/Tempo-Windows.zip
-          unzip -Z1 dist/release/Tempo-Windows.zip > dist/windows-contents.txt
-          grep -Fxq 'Tempo.exe' dist/windows-contents.txt
-          grep -Fxq 'LICENSE.txt' dist/windows-contents.txt
-          grep -Fxq 'THIRD-PARTY-NOTICES.txt' dist/windows-contents.txt
-          grep -Fxq 'SOURCE-AND-UPSTREAM-NOTICES.txt' dist/windows-contents.txt
-
-          unzip -t dist/release/Tempo-macOS.zip
-          unzip -Z1 dist/release/Tempo-macOS.zip > dist/macos-contents.txt
-          test "$(grep -Ec '[.]dmg$' dist/macos-contents.txt)" -eq 2
 
           tar -tzf dist/release/Tempo-Linux.tar.gz > dist/linux-contents.txt
           grep -Fxq 'Tempo/Tempo' dist/linux-contents.txt
@@ -191,11 +180,11 @@ jobs:
           cat > dist/release/RELEASE-NOTES.md <<'EOF'
           Choose the download for your platform:
 
-          - Windows: Extract Tempo-Windows.zip and run Tempo.exe.
-          - macOS: Extract Tempo-macOS.zip and open the DMG for Apple Silicon (ARM64) or Intel (x86_64).
+          - Windows: Download Tempo.exe and run it directly. No ZIP or installer is needed.
+          - macOS: Open Tempo-macOS.dmg and move Tempo.app to Applications. The app supports Apple Silicon and Intel Macs.
           - Linux: Extract Tempo-Linux.tar.gz and run ./Tempo/Tempo.
 
-          Required license and attribution notices are included inside each platform package.
+          Tempo is a modified derivative and is distributed free for non-commercial use. Do not sell or commercially redistribute it. License and upstream attribution information is included in the macOS and Linux packages and in the repository source.
           EOF
 
       - name: Replace the public release with exactly three platform assets
@@ -214,8 +203,8 @@ jobs:
           fi
 
           gh release create "$TAG" \
-            dist/release/Tempo-Windows.zip \
-            dist/release/Tempo-macOS.zip \
+            dist/release/Tempo.exe \
+            dist/release/Tempo-macOS.dmg \
             dist/release/Tempo-Linux.tar.gz \
             --repo "$GITHUB_REPOSITORY" \
             --target "$SOURCE_SHA" \
