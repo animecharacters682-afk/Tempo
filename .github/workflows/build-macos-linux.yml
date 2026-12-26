@@ -11,6 +11,7 @@ on:
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-macos-linux.yml"
       - ".github/workflows/build-windows.yml"
+      - ".github/workflows/publish-release.yml"
       - "polish-platform.py"
       - "discovery-motion.py"
       - "own-interface.py"
@@ -454,5 +455,71 @@ jobs:
         with:
           name: Tempo-1.00-${{ matrix.platform }}
           path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 14
+
+
+  package-macos-universal:
+    name: Package universal Tempo macOS DMG
+    needs: build
+    runs-on: macos-26
+    steps:
+      - name: Download Apple Silicon app package
+        uses: actions/download-artifact@v4
+        with:
+          name: Tempo-1.00-macos-arm64
+          path: dist/arm64
+
+      - name: Download Intel app package
+        uses: actions/download-artifact@v4
+        with:
+          name: Tempo-1.00-macos-x86_64
+          path: dist/x86_64
+
+      - name: Create one universal macOS DMG
+        run: |
+          set -euo pipefail
+          ARM_DMG="$(find dist/arm64 -type f -name '*.dmg' -print -quit)"
+          INTEL_DMG="$(find dist/x86_64 -type f -name '*.dmg' -print -quit)"
+          test -n "$ARM_DMG"
+          test -n "$INTEL_DMG"
+
+          mkdir -p dist/mount-arm dist/mount-intel dist/image
+          hdiutil attach "$ARM_DMG" -mountpoint "$PWD/dist/mount-arm" -nobrowse -readonly
+          hdiutil attach "$INTEL_DMG" -mountpoint "$PWD/dist/mount-intel" -nobrowse -readonly
+
+          test -d dist/mount-arm/Tempo.app
+          test -d dist/mount-intel/Tempo.app
+          cp -R dist/mount-arm/Tempo.app dist/image/Tempo.app
+
+          lipo -create \
+            dist/mount-arm/Tempo.app/Contents/MacOS/tempo \
+            dist/mount-intel/Tempo.app/Contents/MacOS/tempo \
+            -output dist/image/Tempo.app/Contents/MacOS/tempo.universal
+          mv dist/image/Tempo.app/Contents/MacOS/tempo.universal dist/image/Tempo.app/Contents/MacOS/tempo
+          chmod +x dist/image/Tempo.app/Contents/MacOS/tempo
+          lipo -verify_arch arm64 x86_64 dist/image/Tempo.app/Contents/MacOS/tempo
+
+          for notice in LICENSE.txt THIRD-PARTY-NOTICES.txt UPSTREAM-README.txt READ-ME-FIRST.txt; do
+            test -s "dist/mount-arm/$notice"
+            cp "dist/mount-arm/$notice" "dist/image/$notice"
+          done
+
+          hdiutil detach "$PWD/dist/mount-arm"
+          hdiutil detach "$PWD/dist/mount-intel"
+
+          codesign --force --deep --sign - dist/image/Tempo.app
+          plutil -lint dist/image/Tempo.app/Contents/Info.plist
+          lipo -info dist/image/Tempo.app/Contents/MacOS/tempo
+
+          mkdir -p dist/release
+          hdiutil create -volname "Tempo 1.00" -srcfolder dist/image -ov -format UDZO dist/release/Tempo-macOS.dmg
+          hdiutil verify dist/release/Tempo-macOS.dmg
+
+      - name: Upload universal macOS release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tempo-1.00-macos-universal
+          path: dist/release/Tempo-macOS.dmg
           if-no-files-found: error
           retention-days: 14
