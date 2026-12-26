@@ -61,10 +61,17 @@ if (!$tile.Contains($newActionWidth) -or !$tile.Contains($newDownloadThreshold) 
 }
 
 # Keep the detail-panel action concise; the longer label is clipped on narrow cards.
-$oldDetailLine = 'add = button(ui, Some(Icon::Plus), "Download to Your Macros", Kind::Primary).clicked();'
 $newDetailLine = 'add = button(ui, Some(Icon::Download), "Download", Kind::Primary).clicked();'
-if ($gui.Contains($oldDetailLine)) { $gui = $gui.Replace($oldDetailLine, $newDetailLine) }
-elseif (!$gui.Contains($newDetailLine)) { throw "Could not shorten the Discovery detail Download action." }
+$detailLineVariants = @(
+    'add = button(ui, Some(Icon::Plus), tr!("Add to my macros"), Kind::Primary).clicked();',
+    'add = button(ui, Some(Icon::Plus), "Download to Your Macros", Kind::Primary).clicked();',
+    'add = button(ui, Some(Icon::Plus), "Download", Kind::Primary).clicked();'
+)
+$detailLineMatches = @($detailLineVariants | Where-Object { $gui.Contains($_) })
+if ($detailLineMatches.Count -eq 1) { $gui = $gui.Replace($detailLineMatches[0], $newDetailLine) }
+elseif ($detailLineMatches.Count -ne 0 -or !$gui.Contains($newDetailLine)) {
+    throw "Could not safely shorten the Discovery detail Download action; source variant was not recognized."
+}
 
 $oldLikeLabel = '                    let like_label = if m.liked_by_me { format!("♥ Unlike ({})", short(m.likes)) } else { format!("♡ Like ({})", short(m.likes)) };'
 $newLikeLabel = '                    let like_label = if m.liked_by_me { "♥ Liked" } else { "♡ Like" };'
