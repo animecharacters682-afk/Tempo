@@ -275,19 +275,6 @@ def patch_discovery(source: str) -> str:
     source = replace_once(source, 'let stagger = (n as f64 * 0.035).min(0.35);', 'let stagger = (n as f64 * 0.060).min(0.54);', "Discovery card stagger")
     source = replace_once(source, '/ 0.24) as f32) };', '/ 0.42) as f32) };', "Discovery card entrance duration")
 
-    # Only the configured owner account may pin or unpin any published Discovery macro.
-    source = replace_once(
-        source,
-        '        let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);',
-        '        let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);\n        let can_pin = admin;',
-        "owner-only published macro pin permission",
-    )
-    source = replace_once(
-        source,
-        '                if admin && m.id.is_some() {\n                    toggle_pin = button(ui, None, if m.discovery_pinned { "Unpin" } else { "Pin" }, Kind::Plain).clicked();\n                }',
-        '                if can_pin {\n                    toggle_pin = button(ui, None, if m.discovery_pinned { "Unpin" } else { "Pin" }, Kind::Plain).clicked();\n                }',
-        "owner-only Discovery pin button",
-    )
     return source
 
 
@@ -494,7 +481,7 @@ def main() -> None:
     source, widgets = patch_motion(source, widgets)
     if 'fn market(&mut self, ui: &mut Ui)' not in source or 'fn market_content(&mut self, ui: &mut Ui)' not in source:
         raise SystemExit("Discovery landing-page verification failed.")
-    for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'Reserve the Add action first', 'let can_pin = admin;', 'if can_pin {']:
+    for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'Reserve the Add action first', 'let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);', 'if admin && m.id.is_some() {']:
         if expected not in source:
             raise SystemExit(f"Interface verification failed: {expected}")
     if any(__import__("re").search(r"\b\d{18,21}\b", line) for line in source.splitlines()):
