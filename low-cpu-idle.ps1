@@ -28,6 +28,22 @@ $tileEnd = $gui.IndexOf("/// A name in the overlay's list of facts.", $tileStart
 if ($tileStart -lt 0 -or $tileEnd -le $tileStart) { throw "Could not isolate the Discovery macro card." }
 $tile = $gui.Substring($tileStart, $tileEnd - $tileStart)
 
+# Widen the post-overlay card action to fit the full Download label and icon.
+$oldActionWidth = 'let action_width = inner.width().min(76.0).max(56.0);'
+$newActionWidth = 'let action_width = inner.width().min(112.0).max(0.0);'
+if ($tile.Contains($oldActionWidth)) { $tile = $tile.Replace($oldActionWidth, $newActionWidth) }
+elseif (!$tile.Contains($newActionWidth)) { throw "Could not widen the Discovery Download action." }
+
+$oldDownloadThreshold = 'if stats_width >= 46.0 {'
+$newDownloadThreshold = 'if stats_width >= 56.0 {'
+if ($tile.Contains($oldDownloadThreshold)) { $tile = $tile.Replace($oldDownloadThreshold, $newDownloadThreshold) }
+elseif (!$tile.Contains($newDownloadThreshold)) { throw "Could not reserve space for the Discovery download counter." }
+
+$oldLikeThreshold = 'if stats_width >= 101.0 {'
+$newLikeThreshold = 'if stats_width >= 109.0 {'
+if ($tile.Contains($oldLikeThreshold)) { $tile = $tile.Replace($oldLikeThreshold, $newLikeThreshold) }
+elseif (!$tile.Contains($newLikeThreshold)) { throw "Could not reserve space for the Discovery like counter." }
+
 $oldAddButton = 'tr!("Add"), Kind::Primary'
 $newAddButton = '"Download", Kind::Primary'
 if ($tile.Contains($oldAddButton)) { $tile = $tile.Replace($oldAddButton, $newAddButton) }
@@ -40,23 +56,63 @@ if ($addedLabels -gt 0) {
     throw "Could not label a saved Discovery macro as Downloaded."
 }
 $gui = $gui.Substring(0, $tileStart) + $tile + $gui.Substring($tileEnd)
+if (!$tile.Contains($newActionWidth) -or !$tile.Contains($newDownloadThreshold) -or !$tile.Contains($newLikeThreshold)) {
+    throw "Discovery card action sizing or counter spacing was not applied."
+}
 
-$oldDetailAdd = 'tr!("Add to my macros")'
-$newDetailAdd = '"Download"'
-if ($gui.Contains($oldDetailAdd)) { $gui = $gui.Replace($oldDetailAdd, $newDetailAdd) }
-elseif (!$gui.Contains('button(ui, Some(Icon::Download), "Download", Kind::Primary)')) { throw "Could not rename the Discovery detail download action." }
+# Keep the detail-panel action concise; the longer label is clipped on narrow cards.
+$oldDetailLine = 'add = button(ui, Some(Icon::Plus), "Download to Your Macros", Kind::Primary).clicked();'
+$newDetailLine = 'add = button(ui, Some(Icon::Download), "Download", Kind::Primary).clicked();'
+if ($gui.Contains($oldDetailLine)) { $gui = $gui.Replace($oldDetailLine, $newDetailLine) }
+elseif (!$gui.Contains($newDetailLine)) { throw "Could not shorten the Discovery detail Download action." }
 
-# The detail action is short enough for its blue button; use the matching download icon.
-$oldDetailButton = 'button(ui, Some(Icon::Plus), "Download", Kind::Primary)'
-$newDetailButton = 'button(ui, Some(Icon::Download), "Download", Kind::Primary)'
-if ($gui.Contains($oldDetailButton)) { $gui = $gui.Replace($oldDetailButton, $newDetailButton) }
-elseif (!$gui.Contains($newDetailButton)) { throw "Could not fit or identify the Discovery detail Download action." }
+$oldLikeLabel = '                    let like_label = if m.liked_by_me { format!("♥ Unlike ({})", short(m.likes)) } else { format!("♡ Like ({})", short(m.likes)) };'
+$newLikeLabel = '                    let like_label = if m.liked_by_me { "♥ Liked" } else { "♡ Like" };'
+if ($gui.Contains($oldLikeLabel)) { $gui = $gui.Replace($oldLikeLabel, $newLikeLabel) }
+elseif (!$gui.Contains($newLikeLabel)) { throw "Could not shorten the Discovery like action." }
+
+$oldLikeCountRow = @'
+                if m.id.is_some() {
+                    fact(ui, tr!("Downloads"));
+                    ui.label(m.downloads.to_string());
+                    ui.end_row();
+                }
+'@
+$newLikeCountRow = @'
+                if m.id.is_some() {
+                    fact(ui, tr!("Downloads"));
+                    ui.label(m.downloads.to_string());
+                    ui.end_row();
+                    fact(ui, tr!("Likes"));
+                    ui.label(m.likes.to_string());
+                    ui.end_row();
+                }
+'@
+if ($gui.Contains($oldLikeCountRow)) { $gui = $gui.Replace($oldLikeCountRow, $newLikeCountRow) }
+elseif (!$gui.Contains('fact(ui, tr!("Likes"));')) { throw "Could not separate the Discovery like count from its button label." }
+
+$oldDetailRepaint = @'
+            paint_steps(ui, well.shrink2(vec2(18.0, 16.0)), &steps, (!calm()).then_some((now - since) as f32), 1.0, m.mode != Mode::Press);
+            ui.ctx().request_repaint();
+            ui.add_space(16.0);
+'@
+$newDetailRepaint = @'
+            paint_steps(ui, well.shrink2(vec2(18.0, 16.0)), &steps, (!calm()).then_some((now - since) as f32), 1.0, m.mode != Mode::Press);
+            if !calm() {
+                ui.ctx().request_repaint();
+            }
+            ui.add_space(16.0);
+'@
+if ($gui.Contains($oldDetailRepaint)) { $gui = $gui.Replace($oldDetailRepaint, $newDetailRepaint) }
+elseif (!$gui.Contains('            if !calm() {' + $nl + '                ui.ctx().request_repaint();')) { throw "Could not avoid unnecessary repainting for a static macro preview." }
 
 # The add handler already writes the downloaded macro into the local library with sync().
 # Keep that save behavior and the server download counter; only make the actions clearer.
 if (!$gui.Contains($newMacroImportButton) -or
     !$gui.Contains($newAddButton) -or
-    !$gui.Contains($newDetailButton) -or
+    !$gui.Contains($newDetailLine) -or
+    !$gui.Contains($newLikeLabel) -or
+    !$gui.Contains('fact(ui, tr!("Likes"));') -or
     !$gui.Contains('"Downloaded"') -or
     !$gui.Contains("self.saved.macros.push(Macro { enabled: snap, trigger: String::new(), avatar, ..m.unlisted() });") -or
     !$gui.Contains("self.sync();")) {

@@ -331,12 +331,12 @@ def patch_tile(source: str) -> str:
 
     // Reserve the Add action first; counters take only the remaining space.
     // This prevents the fixed-width stats from colliding with the action on narrow cards.
-    let action_width = inner.width().min(112.0).max(0.0);
+    let action_width = inner.width().min(76.0).max(56.0);
     let corner = Rect::from_min_size(pos2(inner.right() - action_width, rect.bottom() - 37.0), vec2(action_width, 27.0));
     if m.id.is_some() {
         let stats_y = corner.center().y;
         let stats_width = (corner.left() - inner.left() - 8.0).max(0.0);
-        if stats_width >= 56.0 {
+        if stats_width >= 46.0 {
             let download_area = Rect::from_min_size(pos2(inner.left(), rect.bottom() - 37.0), vec2(48.0, 27.0));
             let download_response = ui.interact(download_area, key.with("download-stats"), Sense::hover())
                 .on_hover_text(tr!("Downloads: {count}", count = m.downloads));
@@ -344,7 +344,7 @@ def patch_tile(source: str) -> str:
             paint_icon(&ui, pos2(download_area.left() + 5.0, stats_y), Icon::Download, MUTED, 1.0);
             ui.painter().text(pos2(download_area.left() + 18.0, stats_y), Align2::LEFT_CENTER, short(m.downloads), FontId::proportional(10.0), MUTED);
         }
-        if stats_width >= 109.0 {
+        if stats_width >= 101.0 {
             let like_area = Rect::from_min_size(pos2(inner.left() + 53.0, rect.bottom() - 37.0), vec2(48.0, 27.0));
             let like_response = ui.interact(like_area, key.with("like-stats"), Sense::hover())
                 .on_hover_text(tr!("Likes: {count}", count = m.likes));
@@ -365,26 +365,8 @@ def patch_tile(source: str) -> str:
     (add, response.clicked() && !add)
 }
 '''
-    source = replace_region(source, "fn tile(ui: &mut Ui, rect: Rect, key: Id, m: &Macro, added: bool, face: Option<egui::TextureId>) -> (bool, bool) {", "\n/// A name in the overlay's list of facts.", tile + "\n", "Discovery card renderer")
-    source = replace_once(
-        source,
-        '                if m.id.is_some() {\n                    fact(ui, tr!("Downloads"));\n                    ui.label(m.downloads.to_string());\n                    ui.end_row();\n                }',
-        '                if m.id.is_some() {\n                    fact(ui, tr!("Downloads"));\n                    ui.label(m.downloads.to_string());\n                    ui.end_row();\n                    fact(ui, tr!("Likes"));\n                    ui.label(m.likes.to_string());\n                    ui.end_row();\n                }',
-        "Discovery detail like count",
-    )
-    source = replace_once(
-        source,
-        '                    let like_label = if m.liked_by_me { format!("♥ Unlike ({})", short(m.likes)) } else { format!("♡ Like ({})", short(m.likes)) };\n                    toggle_like = button(ui, None, &like_label, Kind::Plain).clicked();',
-        '                    let like_label = if m.liked_by_me { "♥ Liked" } else { "♡ Like" };\n                    toggle_like = button(ui, None, like_label, Kind::Plain).clicked();',
-        "compact Discovery like action",
-    )
-    source = replace_once(
-        source,
-        '            paint_steps(ui, well.shrink2(vec2(18.0, 16.0)), &steps, (!calm()).then_some((now - since) as f32), 1.0, m.mode != Mode::Press);\n            ui.ctx().request_repaint();\n            ui.add_space(16.0);',
-        '            paint_steps(ui, well.shrink2(vec2(18.0, 16.0)), &steps, (!calm()).then_some((now - since) as f32), 1.0, m.mode != Mode::Press);\n            if !calm() {\n                ui.ctx().request_repaint();\n            }\n            ui.add_space(16.0);',
-        "reduced-motion detail repaint",
-    )
-    return source
+    return replace_region(source, "fn tile(ui: &mut Ui, rect: Rect, key: Id, m: &Macro, added: bool, face: Option<egui::TextureId>) -> (bool, bool) {", "\n/// A name in the overlay's list of facts.", tile + "\n", "Discovery card renderer")
+
 
 def patch_motion(source: str, widgets: str) -> tuple[str, str]:
     source = replace_any_once(
@@ -499,7 +481,7 @@ def main() -> None:
     source, widgets = patch_motion(source, widgets)
     if 'fn market(&mut self, ui: &mut Ui)' not in source or 'fn market_content(&mut self, ui: &mut Ui)' not in source:
         raise SystemExit("Discovery landing-page verification failed.")
-    for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'Reserve the Add action first', 'let action_width = inner.width().min(112.0).max(0.0);', 'let like_label = if m.liked_by_me { "♥ Liked" } else { "♡ Like" };', 'fact(ui, tr!("Likes"));', 'if !calm() {', 'let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);', 'if admin && m.id.is_some() {']:
+    for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'Reserve the Add action first', 'let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);', 'if admin && m.id.is_some() {']:
         if expected not in source:
             raise SystemExit(f"Interface verification failed: {expected}")
     if any(__import__("re").search(r"\b\d{18,21}\b", line) for line in source.splitlines()):
