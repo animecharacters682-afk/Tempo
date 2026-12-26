@@ -62,16 +62,28 @@ if (!$tile.Contains($newActionWidth) -or !$tile.Contains($newDownloadThreshold) 
 
 # Keep the detail-panel action concise; the longer label is clipped on narrow cards.
 $newDetailLine = 'add = button(ui, Some(Icon::Download), "Download", Kind::Primary).clicked();'
-$detailLineVariants = @(
-    'add = button(ui, Some(Icon::Plus), tr!("Add to my macros"), Kind::Primary).clicked();',
-    'add = button(ui, Some(Icon::Plus), "Download to Your Macros", Kind::Primary).clicked();',
-    'add = button(ui, Some(Icon::Plus), "Download", Kind::Primary).clicked();'
-)
-$detailLineMatches = @($detailLineVariants | Where-Object { $gui.Contains($_) })
-if ($detailLineMatches.Count -eq 1) { $gui = $gui.Replace($detailLineMatches[0], $newDetailLine) }
-elseif ($detailLineMatches.Count -ne 0 -or !$gui.Contains($newDetailLine)) {
-    throw "Could not safely shorten the Discovery detail Download action; source variant was not recognized."
+$overlayStart = $gui.IndexOf("    fn overlay(")
+$overlayEnd = $gui.IndexOf("    fn ", $overlayStart + 10)
+if ($overlayStart -lt 0) { throw "Could not locate the Discovery detail overlay." }
+if ($overlayEnd -lt 0) { $overlayEnd = $gui.Length }
+$overlay = $gui.Substring($overlayStart, $overlayEnd - $overlayStart)
+
+# Normalize the detail action's label only within the Discovery overlay, leaving Macro Studio labels untouched.
+$overlay = $overlay.Replace('tr!("Add to my macros")', '"Download"')
+$overlay = $overlay.Replace('"Download to Your Macros"', '"Download"')
+$detailButtonPattern = '(?m)^([ \t]*)add\s*=\s*button\(ui,\s*Some\(Icon::[A-Za-z0-9_]+\),\s*"Download",\s*Kind::Primary\)\.clicked\(\);'
+$detailButtonMatches = [regex]::Matches($overlay, $detailButtonPattern)
+if ($detailButtonMatches.Count -eq 1) {
+    $overlay = [regex]::Replace(
+        $overlay,
+        $detailButtonPattern,
+        '1add = button(ui, Some(Icon::Download), "Download", Kind::Primary).clicked();',
+        1
+    )
+} elseif ($detailButtonMatches.Count -ne 0 -or !$overlay.Contains($newDetailLine)) {
+    throw "Could not safely shorten the Discovery detail Download action."
 }
+$gui = $gui.Substring(0, $overlayStart) + $overlay + $gui.Substring($overlayEnd)
 
 $oldLikeLabel = '                    let like_label = if m.liked_by_me { format!("♥ Unlike ({})", short(m.likes)) } else { format!("♡ Like ({})", short(m.likes)) };'
 $newLikeLabel = '                    let like_label = if m.liked_by_me { "♥ Liked" } else { "♡ Like" };'
