@@ -66,7 +66,6 @@ $obsoleteTexts = @(
     '{by}, {downloads} downloads'
     'Your macros, made simple.'
     'Added'
-    'Add to my macros'
     'Add'
 )
 $localeFiles = @(Get-ChildItem -Path $localeDirectory -Filter "*.json" -File)
