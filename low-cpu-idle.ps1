@@ -164,6 +164,7 @@ $actionsBuild = @(
 ) -join $nl
 $factsGrid = $detailOverlay.Substring($factsGridStart, $actionsBuildStart - $factsGridStart).TrimEnd()
 $keyRows = $detailOverlay.Substring($keyRowsStart, $factsGridClose - $keyRowsStart).TrimEnd()
+$keyRows = ($keyRows -split "`r?`n" | ForEach-Object { "    " + $_ }) -join $nl
 $factsGridSuffix = $detailOverlay.Substring($factsGridClose + $gridCloseText.Length)
 $rebuiltDetail = @(
     $actionsBuild
