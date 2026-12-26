@@ -167,17 +167,20 @@ jobs:
 
           # Verify every download and confirm required notices remain bundled.
           unzip -t dist/release/Tempo-Windows.zip
-          unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'Tempo.exe'
-          unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'LICENSE.txt'
-          unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'THIRD-PARTY-NOTICES.txt'
-          unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'SOURCE-AND-UPSTREAM-NOTICES.txt'
+          unzip -Z1 dist/release/Tempo-Windows.zip > dist/windows-contents.txt
+          grep -Fxq 'Tempo.exe' dist/windows-contents.txt
+          grep -Fxq 'LICENSE.txt' dist/windows-contents.txt
+          grep -Fxq 'THIRD-PARTY-NOTICES.txt' dist/windows-contents.txt
+          grep -Fxq 'SOURCE-AND-UPSTREAM-NOTICES.txt' dist/windows-contents.txt
 
           unzip -t dist/release/Tempo-macOS.zip
-          test "$(unzip -Z1 dist/release/Tempo-macOS.zip | grep -c '[.]dmg$')" -eq 2
+          unzip -Z1 dist/release/Tempo-macOS.zip > dist/macos-contents.txt
+          test "$(grep -Ec '[.]dmg$' dist/macos-contents.txt)" -eq 2
 
-          tar -tzf dist/release/Tempo-Linux.tar.gz | grep -qx 'Tempo/Tempo'
-          tar -tzf dist/release/Tempo-Linux.tar.gz | grep -qx 'Tempo/LICENSE.txt'
-          tar -tzf dist/release/Tempo-Linux.tar.gz | grep -qx 'Tempo/THIRD-PARTY-NOTICES.txt'
+          tar -tzf dist/release/Tempo-Linux.tar.gz > dist/linux-contents.txt
+          grep -Fxq 'Tempo/Tempo' dist/linux-contents.txt
+          grep -Fxq 'Tempo/LICENSE.txt' dist/linux-contents.txt
+          grep -Fxq 'Tempo/THIRD-PARTY-NOTICES.txt' dist/linux-contents.txt
 
           test "$(find dist/release -maxdepth 1 -type f | wc -l)" -eq 3
           ls -lh dist/release
