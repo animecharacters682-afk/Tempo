@@ -27,6 +27,8 @@ on:
       - "import-macro-files.ps1"
       - "remove-live-keyboard.ps1"
       - "low-cpu-idle.ps1"
+      - "final-tempo-ui.ps1"
+      - "assets/fonts/**"
       - "release-safety.ps1"
       - "rebrand-tempo.ps1"
       - "preserve-original-sounds.ps1"
@@ -328,6 +330,25 @@ jobs:
         shell: pwsh
         run: ./rebrand-tempo.ps1 -ProjectPath workspace/ZyroFlow
 
+      - name: Validate final Tempo UI script syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "./final-tempo-ui.ps1"),
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List *
+            throw "final-tempo-ui.ps1 contains PowerShell syntax errors."
+          }
+
+      - name: Apply final Tempo theme, font, About navigation and updates
+        shell: pwsh
+        run: ./final-tempo-ui.ps1 -ProjectPath workspace/ZyroFlow
+
       - name: Prepare UI source audit
         shell: pwsh
         run: |
@@ -337,6 +358,7 @@ jobs:
           Copy-Item -LiteralPath "workspace/ZyroFlow/Cargo.toml" -Destination "$audit/Cargo.toml" -Force
           if (Test-Path "workspace/ZyroFlow/Cargo.lock") { Copy-Item "workspace/ZyroFlow/Cargo.lock" "$audit/Cargo.lock" -Force }
           if (Test-Path "workspace/ZyroFlow/assets/lang/en.json") { Copy-Item "workspace/ZyroFlow/assets/lang/en.json" "$audit/en.json" -Force }
+          if (Test-Path "workspace/ZyroFlow/assets/fonts") { Copy-Item "workspace/ZyroFlow/assets/fonts" "$audit/fonts" -Recurse -Force }
 
       - name: Upload UI source audit
         uses: actions/upload-artifact@v4
@@ -367,12 +389,18 @@ jobs:
         working-directory: workspace/ZyroFlow
         env:
           ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
+          ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
+          ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
+          ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
         run: cargo build --release --target "${{ matrix.target }}"
 
       - name: Run automated tests
         working-directory: workspace/ZyroFlow
         env:
           ZYROFLOW_API_URL: https://zyroflowapi.fadehost.app
+          ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
+          ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
+          ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
         run: cargo test --release --target "${{ matrix.target }}"
 
       - name: Verify executable version
