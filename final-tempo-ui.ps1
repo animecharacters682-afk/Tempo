@@ -131,7 +131,7 @@ $newSidebar = @'
         }
 
         ui.add_space(18.0);
-        ui.label(RichText::new("YOUR APP").size(10.0).strong().color(MUTED));
+        ui.label(RichText::new(tr!("YOUR APP")).size(10.0).strong().color(MUTED));
         ui.add_space(7.0);
         if let Some((_, icon, label)) = pages.iter().find(|entry| entry.0 == Page::About).copied() {
             self.sidebar_item(ui, width, Page::About, icon, label, Id::new("tempo-about-page"));
@@ -209,8 +209,16 @@ if ($localeFiles.Count -eq 0) { throw "No locale JSON files were found." }
 foreach ($localeFile in $localeFiles) {
     $translations = [System.IO.File]::ReadAllText($localeFile.FullName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -AsHashtable
     if ($translations -isnot [System.Collections.IDictionary]) { throw "Invalid locale JSON: $($localeFile.Name)" }
+    $changed = $false
     if (!$translations.Contains("Check for updates")) {
         $translations["Check for updates"] = "Check for updates"
+        $changed = $true
+    }
+    if (!$translations.Contains("YOUR APP")) {
+        $translations["YOUR APP"] = "YOUR APP"
+        $changed = $true
+    }
+    if ($changed) {
         [System.IO.File]::WriteAllText($localeFile.FullName, (ConvertTo-Json -InputObject $translations -Depth 100) + [Environment]::NewLine, $utf8)
     }
 }
