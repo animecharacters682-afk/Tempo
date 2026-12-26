@@ -328,6 +328,24 @@ jobs:
         shell: pwsh
         run: ./rebrand-tempo.ps1 -ProjectPath workspace/ZyroFlow
 
+      - name: Prepare UI source audit
+        shell: pwsh
+        run: |
+          $audit = "ui-audit"
+          New-Item -ItemType Directory -Force -Path "$audit" | Out-Null
+          Copy-Item -LiteralPath "workspace/ZyroFlow/src" -Destination "$audit/src" -Recurse -Force
+          Copy-Item -LiteralPath "workspace/ZyroFlow/Cargo.toml" -Destination "$audit/Cargo.toml" -Force
+          Copy-Item -LiteralPath "workspace/ZyroFlow/Cargo.lock" -Destination "$audit/Cargo.lock" -Force
+          if (Test-Path "workspace/ZyroFlow/assets/lang/en.json") { Copy-Item "workspace/ZyroFlow/assets/lang/en.json" "$audit/en.json" -Force }
+
+      - name: Upload UI source audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tempo-UI-Source-Audit-${{ matrix.platform }}
+          path: ui-audit
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run originality and license review gate
         run: python3 originality_check.py --project workspace/ZyroFlow --repo-root . --output originality-review.md
 
