@@ -498,7 +498,7 @@ jobs:
             -output dist/image/Tempo.app/Contents/MacOS/tempo.universal
           mv dist/image/Tempo.app/Contents/MacOS/tempo.universal dist/image/Tempo.app/Contents/MacOS/tempo
           chmod +x dist/image/Tempo.app/Contents/MacOS/tempo
-          lipo -verify_arch arm64 x86_64 dist/image/Tempo.app/Contents/MacOS/tempo
+          lipo dist/image/Tempo.app/Contents/MacOS/tempo -verify_arch arm64 x86_64
 
           for notice in LICENSE.txt THIRD-PARTY-NOTICES.txt UPSTREAM-README.txt READ-ME-FIRST.txt; do
             test -s "dist/mount-arm/$notice"
