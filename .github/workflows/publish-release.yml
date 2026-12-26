@@ -1,9 +1,10 @@
-name: Publish Tempo 1.00 (Windows)
+name: Publish Tempo 1.00 (Windows, macOS, Linux)
 
 on:
   workflow_run:
     workflows:
       - Build Tempo 1.00 for Windows
+      - Build Tempo for macOS and Linux
     types: [completed]
     branches: [main]
   push:
@@ -16,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: tempo-release-windows-${{ github.event.workflow_run.head_sha || github.sha }}
+  group: tempo-release-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -24,158 +25,185 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Verify the successful Windows build artifact
-        id: build
+      - name: Verify matching successful platform builds
+        id: builds
         uses: actions/github-script@v7
         with:
           script: |
-            let run = context.payload.workflow_run;
-            if (context.eventName === "push") {
-              const { data } = await github.rest.actions.listWorkflowRunsForRepo({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                branch: "main",
-                per_page: 100
-              });
-              const candidates = data.workflow_runs.filter(item =>
-                item.name === "Build Tempo 1.00 for Windows" &&
-                item.event === "push" &&
-                item.head_branch === "main" &&
-                item.conclusion === "success"
+            const { owner, repo } = context.repo;
+            const { data } = await github.rest.actions.listWorkflowRunsForRepo({
+              owner,
+              repo,
+              branch: "main",
+              per_page: 100
+            });
+            const runs = data.workflow_runs.filter(run =>
+              run.event === "push" &&
+              run.head_branch === "main" &&
+              run.conclusion === "success"
+            );
+
+            let sourceSha = null;
+            if (context.eventName === "workflow_run") {
+              sourceSha = context.payload.workflow_run.head_sha;
+            } else {
+              const windowsCandidates = runs.filter(run =>
+                run.name === "Build Tempo 1.00 for Windows"
               );
-              run = null;
-              for (const candidate of candidates) {
-                const result = await github.rest.actions.listWorkflowRunArtifacts({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  run_id: candidate.id,
-                  per_page: 100
-                });
-                const found = result.data.artifacts.find(item =>
-                  item.name === "Tempo-1.00-Windows-x64" && !item.expired
+              for (const candidate of windowsCandidates) {
+                const pairedMacLinux = runs.find(run =>
+                  run.name === "Build Tempo for macOS and Linux" &&
+                  run.head_sha === candidate.head_sha
                 );
-                if (found) {
-                  run = candidate;
+                if (pairedMacLinux) {
+                  sourceSha = candidate.head_sha;
                   break;
                 }
               }
             }
 
-            if (!run || run.conclusion !== "success" || run.head_branch !== "main" || run.event !== "push") {
-              core.setFailed("No successful Windows push build on main with a usable Tempo package was found.");
+            if (!sourceSha) {
+              core.notice("No matching successful Windows and macOS/Linux builds are ready yet. The next completed platform workflow will retry publishing.");
+              core.setOutput("ready", "false");
               return;
             }
 
-            const { data } = await github.rest.actions.listWorkflowRunArtifacts({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              run_id: run.id,
-              per_page: 100
-            });
-            const artifact = data.artifacts.find(item =>
+            const windowsRun = runs.find(run =>
+              run.name === "Build Tempo 1.00 for Windows" &&
+              run.head_sha === sourceSha
+            );
+            const macLinuxRun = runs.find(run =>
+              run.name === "Build Tempo for macOS and Linux" &&
+              run.head_sha === sourceSha
+            );
+
+            if (!windowsRun || !macLinuxRun) {
+              core.notice("The matching build for another platform is not complete yet. The next completed platform workflow will retry publishing.");
+              core.setOutput("ready", "false");
+              return;
+            }
+
+            const [windowsArtifacts, macLinuxArtifacts] = await Promise.all([
+              github.rest.actions.listWorkflowRunArtifacts({
+                owner, repo, run_id: windowsRun.id, per_page: 100
+              }),
+              github.rest.actions.listWorkflowRunArtifacts({
+                owner, repo, run_id: macLinuxRun.id, per_page: 100
+              })
+            ]);
+
+            const hasWindows = windowsArtifacts.data.artifacts.some(item =>
               item.name === "Tempo-1.00-Windows-x64" && !item.expired
             );
-            if (!artifact) {
-              core.setFailed("The successful Windows build has no Tempo 1.00 package.");
+            const requiredMacLinux = [
+              "Tempo-1.00-macos-arm64",
+              "Tempo-1.00-macos-x86_64",
+              "Tempo-1.00-linux-x86_64"
+            ];
+            const missing = requiredMacLinux.filter(name =>
+              !macLinuxArtifacts.data.artifacts.some(item =>
+                item.name === name && !item.expired
+              )
+            );
+
+            if (!hasWindows || missing.length) {
+              core.setFailed("Required platform packages are missing. Windows present: " + hasWindows + "; missing macOS/Linux packages: " + missing.join(", "));
               return;
             }
 
-            // Point the release tag at current main. The tested application build must be
-            // an ancestor, and any commits after it may change workflow files only.
             const mainRef = await github.rest.git.getRef({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: "heads/main"
+              owner, repo, ref: "heads/main"
             });
             const releaseTarget = mainRef.data.object.sha;
             const comparison = await github.rest.repos.compareCommits({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              base: run.head_sha,
-              head: releaseTarget
+              owner, repo, base: sourceSha, head: releaseTarget
             });
             const onlyWorkflowChanges = (comparison.data.files || []).every(file =>
               file.filename.startsWith(".github/workflows/")
             );
             if (!["ahead", "identical"].includes(comparison.data.status) || !onlyWorkflowChanges) {
-              core.setFailed("Refusing to publish: main contains application changes not covered by this Windows build.");
+              core.setFailed("Refusing to publish: main contains application changes not covered by the platform builds.");
               return;
             }
 
-            core.setOutput("run_id", String(run.id));
-            core.setOutput("source_sha", run.head_sha);
+            core.setOutput("ready", "true");
+            core.setOutput("windows_run_id", String(windowsRun.id));
+            core.setOutput("mac_linux_run_id", String(macLinuxRun.id));
             core.setOutput("target_sha", releaseTarget);
-            core.info("Verified build " + run.id + " at " + run.head_sha + "; release tag target " + releaseTarget);
+            core.info("Verified Windows, macOS ARM, macOS Intel, and Linux packages from source " + sourceSha + ".");
 
-      - name: Download Windows build package
+      - name: Download the three platform build packages
+        if: steps.builds.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ steps.build.outputs.run_id }}
+          WINDOWS_RUN_ID: ${{ steps.builds.outputs.windows_run_id }}
+          MAC_LINUX_RUN_ID: ${{ steps.builds.outputs.mac_linux_run_id }}
         run: |
           set -euo pipefail
-          mkdir -p dist/package dist/release
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/package
+          mkdir -p dist/windows dist/mac-arm dist/mac-intel dist/linux dist/release
+          gh run download "$WINDOWS_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/windows
+          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-arm64" --dir dist/mac-arm
+          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-x86_64" --dir dist/mac-intel
+          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-linux-x86_64" --dir dist/linux
 
-      - name: Extract standalone EXE and preserve required notices
+      - name: Assemble exactly three platform assets
+        if: steps.builds.outputs.ready == 'true'
         run: |
           set -euo pipefail
-          mapfile -t PACKAGES < <(find dist/package -maxdepth 2 -type f -name '*.zip' | sort)
-          if [[ "${#PACKAGES[@]}" -ne 1 ]]; then
-            echo "::error::Expected one verified Windows build ZIP; found ${#PACKAGES[@]}."
-            find dist/package -type f -print
-            exit 1
-          fi
 
-          unzip -t "${PACKAGES[0]}"
-          mkdir -p dist/unpacked
-          unzip -q "${PACKAGES[0]}" -d dist/unpacked
+          mapfile -t WINDOWS_PACKAGES < <(find dist/windows -type f -name 'Tempo-1.00-Windows-x64.zip' | sort)
+          mapfile -t ARM_DMGS < <(find dist/mac-arm -type f -name '*.dmg' | sort)
+          mapfile -t INTEL_DMGS < <(find dist/mac-intel -type f -name '*.dmg' | sort)
+          mapfile -t LINUX_PACKAGES < <(find dist/linux -type f -name 'Tempo-1.00-linux-x86_64.tar.gz' | sort)
 
-          test -s dist/unpacked/Tempo.exe
-          for notice in LICENSE.txt THIRD-PARTY-NOTICES.txt SOURCE-AND-UPSTREAM-NOTICES.txt READ-ME-FIRST.txt; do
-            test -s "dist/unpacked/$notice"
-            cp "dist/unpacked/$notice" "dist/release/$notice"
-          done
-          cp dist/unpacked/Tempo.exe dist/release/Tempo.exe
+          test "${#WINDOWS_PACKAGES[@]}" -eq 1
+          test "${#ARM_DMGS[@]}" -eq 1
+          test "${#INTEL_DMGS[@]}" -eq 1
+          test "${#LINUX_PACKAGES[@]}" -eq 1
 
-          # The release must contain a standalone executable, never the ZIP package.
-          test -s dist/release/Tempo.exe
-          if find dist/release -maxdepth 1 -type f -name '*.zip' | grep -q .; then
-            echo "::error::A ZIP package must not be included in the public release."
-            exit 1
-          fi
+          cp "${WINDOWS_PACKAGES[0]}" dist/release/Tempo-Windows.zip
+          cp "${LINUX_PACKAGES[0]}" dist/release/Tempo-Linux.tar.gz
+          zip -j dist/release/Tempo-macOS.zip "${ARM_DMGS[0]}" "${INTEL_DMGS[0]}"
 
-          (cd dist/release && sha256sum Tempo.exe LICENSE.txt THIRD-PARTY-NOTICES.txt SOURCE-AND-UPSTREAM-NOTICES.txt READ-ME-FIRST.txt > SHA256SUMS.txt)
-          cat dist/release/SHA256SUMS.txt
+          # Verify every download and confirm required notices remain bundled.
+          unzip -t dist/release/Tempo-Windows.zip
+          unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'Tempo.exe'
+          unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'LICENSE.txt'
+          unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'THIRD-PARTY-NOTICES.txt'
+          unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'SOURCE-AND-UPSTREAM-NOTICES.txt'
 
-      - name: Prepare Windows release notes
+          unzip -t dist/release/Tempo-macOS.zip
+          test "$(unzip -Z1 dist/release/Tempo-macOS.zip | grep -c '\\.dmg$')" -eq 2
+
+          tar -tzf dist/release/Tempo-Linux.tar.gz | grep -qx 'Tempo/Tempo'
+          tar -tzf dist/release/Tempo-Linux.tar.gz | grep -qx 'Tempo/LICENSE.txt'
+          tar -tzf dist/release/Tempo-Linux.tar.gz | grep -qx 'Tempo/THIRD-PARTY-NOTICES.txt'
+
+          test "$(find dist/release -maxdepth 1 -type f | wc -l)" -eq 3
+          ls -lh dist/release
+
+      - name: Prepare concise platform download instructions
+        if: steps.builds.outputs.ready == 'true'
         run: |
           cat > dist/release/RELEASE-NOTES.md <<'EOF'
-          ## Tempo 1.00 — Windows x64
+          Choose the download for your platform:
 
-          **Download 'Tempo.exe' directly. There is no ZIP download or installer.**
+          - Windows: Extract Tempo-Windows.zip and run Tempo.exe.
+          - macOS: Extract Tempo-macOS.zip and open the DMG for Apple Silicon (ARM64) or Intel (x86_64).
+          - Linux: Extract Tempo-Linux.tar.gz and run ./Tempo/Tempo.
 
-          ### Run
-          1. Download 'Tempo.exe' and place it in a folder of your choice.
-          2. Keep the included LICENSE and notice text files beside it.
-          3. Run 'Tempo.exe'.
-
-          Windows SmartScreen may show a warning because the executable is unsigned.
-
-          ### Included notices
-          Keep 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', and 'SOURCE-AND-UPSTREAM-NOTICES.txt' with the executable. This release is free and non-commercial. The bundled upstream notices include a no-sale restriction; do not sell these builds or include them in paid bundles without written permission from the relevant rights holder.
-
-          SHA-256 checksums for the executable and accompanying text files are in 'SHA256SUMS.txt'.
+          Required license and attribution notices are included inside each platform package.
           EOF
 
-      - name: Replace the public 1.00 release with the verified EXE-only build
+      - name: Replace the public release with exactly three platform assets
+        if: steps.builds.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.build.outputs.target_sha }}
+          SOURCE_SHA: ${{ steps.builds.outputs.target_sha }}
           TAG: v1.0.0
         run: |
           set -euo pipefail
 
-          # Replace the old ZIP-based release and recreate the tag at this tested source commit.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
           else
@@ -183,15 +211,11 @@ jobs:
           fi
 
           gh release create "$TAG" \
-            dist/release/Tempo.exe \
-            dist/release/LICENSE.txt \
-            dist/release/THIRD-PARTY-NOTICES.txt \
-            dist/release/SOURCE-AND-UPSTREAM-NOTICES.txt \
-            dist/release/READ-ME-FIRST.txt \
-            dist/release/SHA256SUMS.txt \
-            dist/release/RELEASE-NOTES.md \
+            dist/release/Tempo-Windows.zip \
+            dist/release/Tempo-macOS.zip \
+            dist/release/Tempo-Linux.tar.gz \
             --repo "$GITHUB_REPOSITORY" \
             --target "$SOURCE_SHA" \
-            --title "Tempo 1.00 — Windows x64" \
+            --title "Tempo 1.00" \
             --notes-file dist/release/RELEASE-NOTES.md \
             --latest
