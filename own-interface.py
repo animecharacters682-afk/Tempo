@@ -497,7 +497,7 @@ def main() -> None:
     for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'Reserve the Add action first', 'let can_pin = admin;', 'if can_pin {']:
         if expected not in source:
             raise SystemExit(f"Interface verification failed: {expected}")
-    if any(__import__("re").search(r"\\b\\d{18,21}\\b", line) for line in source.splitlines()):
+    if any(__import__("re").search(r"\b\d{18,21}\b", line) for line in source.splitlines()):
         raise SystemExit("Discovery UI must not embed a Discord account ID; use the API admin permission.")
     write(gui_path, source)
     write(widgets_path, widgets)
