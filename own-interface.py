@@ -51,6 +51,8 @@ def sync_locales(root: Path) -> None:
         "MACROS": "MACROS",
         "DOWNLOADS": "DOWNLOADS",
         "LIKES": "LIKES",
+        "Add to my macros": "Add to my macros",
+        "Likes": "Likes",
         "Motion effects": "Motion effects",
         "Controls page transitions and interface animations.": "Controls page transitions and interface animations.",
         "Follow system": "Follow system",
