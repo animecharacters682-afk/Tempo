@@ -385,6 +385,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
           Copy-Item $binary "dist/Tempo.exe"
           Copy-Item "THIRD-PARTY-NOTICES.md" "dist/THIRD-PARTY-NOTICES.txt"
+          $fontLicense = [IO.File]::ReadAllText("workspace/ZyroFlow/assets/fonts/OFL.txt")
+          [IO.File]::AppendAllText("dist/THIRD-PARTY-NOTICES.txt", [Environment]::NewLine + "## Inter font license" + [Environment]::NewLine + $fontLicense, [Text.UTF8Encoding]::new($false))
           Copy-Item "workspace/ZyroFlow/LICENSE" "dist/LICENSE.txt"
           Copy-Item "workspace/ZyroFlow/README.md" "dist/SOURCE-AND-UPSTREAM-NOTICES.txt"
           @'

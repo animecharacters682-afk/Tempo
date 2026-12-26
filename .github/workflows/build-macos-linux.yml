@@ -455,6 +455,7 @@ jobs:
           mkdir -p dist/image
           cp workspace/ZyroFlow/LICENSE dist/image/LICENSE.txt
           cp THIRD-PARTY-NOTICES.md dist/image/THIRD-PARTY-NOTICES.txt
+          cat workspace/ZyroFlow/assets/fonts/OFL.txt >> dist/image/THIRD-PARTY-NOTICES.txt
           cp workspace/ZyroFlow/README.md dist/image/UPSTREAM-README.txt
           cat > dist/image/READ-ME-FIRST.txt <<'EOF'
           Tempo 1.00 — macOS
@@ -487,6 +488,7 @@ jobs:
           cp workspace/ZyroFlow/LICENSE dist/Tempo/LICENSE.txt
           cp workspace/ZyroFlow/README.md dist/Tempo/UPSTREAM-README.txt
           cp THIRD-PARTY-NOTICES.md dist/Tempo/THIRD-PARTY-NOTICES.txt
+          cat workspace/ZyroFlow/assets/fonts/OFL.txt >> dist/Tempo/THIRD-PARTY-NOTICES.txt
           cat > dist/Tempo/READ-ME-FIRST.txt <<'EOF'
           Tempo 1.00 — Linux x86_64
 
