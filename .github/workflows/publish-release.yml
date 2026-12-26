@@ -173,7 +173,7 @@ jobs:
           unzip -Z1 dist/release/Tempo-Windows.zip | grep -qx 'SOURCE-AND-UPSTREAM-NOTICES.txt'
 
           unzip -t dist/release/Tempo-macOS.zip
-          test "$(unzip -Z1 dist/release/Tempo-macOS.zip | grep -c '\\.dmg$')" -eq 2
+          test "$(unzip -Z1 dist/release/Tempo-macOS.zip | grep -c '[.]dmg$')" -eq 2
 
           tar -tzf dist/release/Tempo-Linux.tar.gz | grep -qx 'Tempo/Tempo'
           tar -tzf dist/release/Tempo-Linux.tar.gz | grep -qx 'Tempo/LICENSE.txt'
