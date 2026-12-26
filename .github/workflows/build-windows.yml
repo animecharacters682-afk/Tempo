@@ -10,6 +10,8 @@ on:
       - "macro-studio-live.patch.gz.b64"
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-windows.yml"
+      - ".github/workflows/build-macos-linux.yml"
+      - ".github/workflows/publish-release.yml"
       - "fix-build.ps1"
       - "fix-activation-race.ps1"
       - "fix-confirmed-login.ps1"
