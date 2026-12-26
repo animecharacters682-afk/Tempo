@@ -207,8 +207,29 @@ jobs:
           $patch = Join-Path $env:RUNNER_TEMP "macro-studio-live.patch"
           [IO.File]::WriteAllBytes($patch, $output.ToArray())
           $output.Dispose()
-          # The T-entry cue is intentionally not installed.
-          Write-Host "Macro Studio visualizer patch applied; existing sound calls are preserved."
+          # Apply the non-overlapping visualizer changes. Hardware UI changes one nearby board
+          # signature, so git is expected to leave only that guarded hunk for the manual fix below.
+          $applyOutput = & git apply --reject --whitespace=nowarn --directory=workspace/ZyroFlow $patch 2>&1
+          $applyExit = $LASTEXITCODE
+          $rejects = @(Get-ChildItem -Path "workspace/ZyroFlow" -Filter "*.rej" -Recurse -File)
+          if ($rejects.Count -gt 1) {
+            $applyOutput | ForEach-Object { Write-Host $_ }
+            throw "Macro Studio patch had more than one rejected hunk; refusing a partial cross-platform build."
+          }
+          if ($rejects.Count -eq 1) {
+            if ($rejects[0].FullName -notlike "*src/gui.rs.rej") {
+              throw "Macro Studio patch rejected an unexpected file: $($rejects[0].FullName)"
+            }
+            $rejectText = [IO.File]::ReadAllText($rejects[0].FullName)
+            if (!$rejectText.Contains("fn board(")) {
+              throw "The only allowed rejected hunk is the known keyboard-board signature."
+            }
+            Remove-Item -LiteralPath $rejects[0].FullName -Force
+          } elseif ($applyExit -ne 0) {
+            $applyOutput | ForEach-Object { Write-Host $_ }
+            throw "Macro Studio patch failed without the expected guarded board-signature reject."
+          }
+          Write-Host "Macro Studio patch applied; the board signature is handled by the guarded update below."
 
           # git apply --reject leaves only the board signature hunk because hardware patching changed nearby context.
           # Apply that exact signature update manually, while rejecting any unexpected source shape.
