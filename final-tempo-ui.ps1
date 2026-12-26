@@ -187,6 +187,123 @@ $newSidebar = @'
 $gui = $gui.Substring(0, $sidebarStart) + $newSidebar + $gui.Substring($sidebarEnd)
 Write-Utf8 $guiPath $gui
 
+# Patch the LIVE left taskbar. The older fn sidebar above is not rendered by App::update;
+# App::update renders fn workspace_rail, so About and its scroll area belong here.
+$gui = Read-Utf8 $guiPath
+$railStart = $gui.IndexOf("    fn workspace_rail(&mut self, ui: &mut Ui, t: f32, paused: bool) {")
+$railEnd = $gui.IndexOf("    fn top_navigation(", $railStart)
+if ($railStart -lt 0 -or $railEnd -lt 0) {
+    throw "Could not find the live workspace_rail method boundaries."
+}
+$newWorkspaceRail = @'
+    fn workspace_rail(&mut self, ui: &mut Ui, t: f32, paused: bool) {
+        let width = ui.available_width();
+
+        // Keep the Tempo identity fixed while only the navigation list scrolls.
+        let (brand_row, _) = ui.allocate_exact_size(vec2(width, 64.0), Sense::hover());
+        ui.painter().rect_filled(brand_row, 14.0, CARD);
+        ui.painter().rect_stroke(brand_row, 14.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
+        paint_mark(ui.painter(), Rect::from_center_size(brand_row.left_center() + vec2(27.0, 0.0), Vec2::splat(40.0)), t, 1.0, None);
+        ui.painter().text(brand_row.left_center() + vec2(54.0, -7.0), Align2::LEFT_CENTER, "TEMPO", FontId::proportional(15.0), INK);
+        ui.painter().text(brand_row.left_center() + vec2(54.0, 12.0), Align2::LEFT_CENTER, "RIVALS WORKSPACE", FontId::proportional(9.0), MUTED);
+
+        ui.add_space(12.0);
+        let footer_height = if self.saved.login.is_some() { 144.0 } else { 94.0 };
+        let nav_height = (ui.available_height() - footer_height - 8.0).max(96.0);
+
+        egui::ScrollArea::vertical()
+            .id_salt("tempo-left-taskbar-scroll")
+            .max_height(nav_height)
+            .auto_shrink([false, false])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .show(ui, |ui| {
+                ui.set_min_width(width);
+
+                if self.ready() {
+                    ui.label(RichText::new(tr!("WORKSPACE")).size(10.0).strong().color(MUTED));
+                    ui.add_space(7.0);
+                    self.workspace_rail_item(ui, Page::Library, Icon::Rows, tr!("Your macros"), "library");
+                    self.workspace_rail_item(ui, Page::Maker, Icon::Plus, tr!("Make a macro"), "maker");
+                    self.workspace_rail_item(ui, Page::Favorites, Icon::Pin, "Favorites", "favorites");
+                    self.workspace_rail_item(ui, Page::Market, Icon::Grid, tr!("Discovery"), "discovery");
+                }
+
+                ui.add_space(18.0);
+                ui.label(RichText::new(tr!("ACCOUNT")).size(10.0).strong().color(MUTED));
+                ui.add_space(7.0);
+                self.workspace_rail_item(ui, Page::Account, Icon::Info, tr!("Account"), "account");
+                self.workspace_rail_item(ui, Page::Settings, Icon::Sliders, tr!("Settings"), "settings");
+
+                // About is a normal, always-visible app destination, never hidden in OWNER.
+                ui.add_space(18.0);
+                ui.label(RichText::new(tr!("YOUR APP")).size(10.0).strong().color(MUTED));
+                ui.add_space(7.0);
+                self.workspace_rail_item(ui, Page::About, Icon::Info, tr!("About"), "about");
+
+                if self.page == Page::Creator {
+                    ui.add_space(18.0);
+                    ui.label(RichText::new("PROFILE").size(10.0).strong().color(MUTED));
+                    ui.add_space(7.0);
+                    self.workspace_rail_item(ui, Page::Creator, Icon::Info, "Creator profile", "creator");
+                }
+
+                if self.owner_access() {
+                    ui.add_space(18.0);
+                    ui.label(RichText::new("OWNER").size(10.0).strong().color(MUTED));
+                    ui.add_space(7.0);
+                    self.workspace_rail_item(ui, Page::Owner, Icon::Info, "Owner dashboard", "owner");
+                }
+            });
+
+        // Playback/account controls stay pinned below the scrolling navigation.
+        ui.add_space(8.0);
+        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+            ui.add_space(8.0);
+            ui.label(RichText::new(format!("TEMPO {}", changelog::DISPLAY)).size(9.5).color(MUTED));
+            if self.saved.login.is_some() {
+                ui.add_space(8.0);
+                let (account, _) = ui.allocate_exact_size(vec2(width, 42.0), Sense::hover());
+                self.account_at(ui, account, true);
+            }
+            ui.add_space(8.0);
+            let (playback, _) = ui.allocate_exact_size(vec2(width, 60.0), Sense::hover());
+            ui.painter().rect_filled(playback, 12.0, CARD);
+            ui.painter().rect_stroke(playback, 12.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
+            self.master(ui, playback.shrink2(vec2(8.0, 5.0)), paused, true);
+        });
+    }
+
+'@
+$gui = $gui.Substring(0, $railStart) + $newWorkspaceRail + $gui.Substring($railEnd)
+
+# Remove the old outer scroll area. The fixed header/footer and the navigation-only
+# scroll area are now laid out inside workspace_rail.
+$panelStart = $gui.IndexOf('        egui::SidePanel::left("zyroflow_workspace_rail")')
+$panelEnd = $gui.IndexOf("        let margin =", $panelStart)
+if ($panelStart -lt 0 -or $panelEnd -lt 0) {
+    throw "Could not find the live left taskbar SidePanel boundaries."
+}
+$newPanel = @'
+        egui::SidePanel::left("zyroflow_workspace_rail")
+            .exact_width(218.0)
+            .resizable(false)
+            .frame(Frame::new().fill(CHROME).stroke(Stroke::new(1.0_f32, LINE)).inner_margin(Margin::symmetric(14, 16)))
+            .show(ctx, |ui| self.workspace_rail(ui, t, status.macros_disabled));
+'@
+$gui = $gui.Substring(0, $panelStart) + $newPanel + $gui.Substring($panelEnd)
+Write-Utf8 $guiPath $gui
+
+# Verify the rendered taskbar, not the unused legacy sidebar.
+if (!$gui.Contains('.id_salt("tempo-left-taskbar-scroll")') -or
+    !$gui.Contains('ScrollBarVisibility::AlwaysVisible') -or
+    !$gui.Contains('self.workspace_rail_item(ui, Page::About, Icon::Info, tr!("About"), "about");') -or
+    !$gui.Contains('self.master(ui, playback.shrink2(vec2(8.0, 5.0)), paused, true);')) {
+    throw "Live left taskbar verification failed: scrollbar, About or pinned footer is missing."
+}
+if ($gui.Contains('id_salt("tempo-owner-sidebar-scroll")')) {
+    throw "The obsolete whole-sidebar scroll area is still active."
+}
+
 # Keep the existing About/check_update implementation, but make its page title and update action clear.
 $about = Read-Utf8 $aboutPath
 $about = Replace-Once $about 'head(ui, "Tempo", "Your Roblox Rivals macro workspace", 0.0, |_| {});' 'head(ui, "About Tempo", "Version information, release notes and updates", 0.0, |_| {});' "About page title"
