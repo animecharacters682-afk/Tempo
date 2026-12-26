@@ -3,6 +3,7 @@ name: Build Tempo 1.00 for Windows
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - "ZyroFlow-Windows-Test-Build-Pack*.zip"
       - "ZyroFlow-Feature-Updates.zip"
