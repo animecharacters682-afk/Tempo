@@ -133,6 +133,72 @@ if ($detailRepaintMatches.Count -eq 1) {
     throw "Could not safely avoid unnecessary repainting for a static macro preview."
 }
 
+# The Smart Macros explanation must span the whole detail panel, not the narrow
+# first column of the two-column facts grid. Keep the key rows in a separate grid.
+$overlayStart = $gui.IndexOf("    fn overlay(")
+$overlayEnd = $gui.IndexOf("    fn ", $overlayStart + 10)
+if ($overlayStart -lt 0) { throw "Could not locate the Discovery detail overlay for the full-width note fix." }
+if ($overlayEnd -lt 0) { $overlayEnd = $gui.Length }
+$detailOverlay = $gui.Substring($overlayStart, $overlayEnd - $overlayStart)
+
+$factsGridStart = $detailOverlay.IndexOf('            egui::Grid::new("detail facts")')
+$actionsBuildStart = $detailOverlay.IndexOf("                // Each key bind it uses, and the key it is on for this player.")
+$keyRowsStart = $detailOverlay.IndexOf("                for (n, action) in actions.iter().enumerate() {", $actionsBuildStart)
+$gridCloseText = "            });"
+$factsGridClose = $detailOverlay.IndexOf($gridCloseText, $keyRowsStart)
+if ($factsGridStart -lt 0 -or $actionsBuildStart -lt 0 -or $keyRowsStart -lt 0 -or $factsGridClose -lt 0 -or
+    $actionsBuildStart -le $factsGridStart -or $keyRowsStart -le $actionsBuildStart) {
+    throw "Could not safely split the Discovery facts and key rows into full-width layout sections."
+}
+$actionsBuild = @(
+    '            // Each key bind it uses, and the key it is on for this player.'
+    '            let mut actions: Vec<&str> = Vec::new();'
+    '            for step in &m.steps {'
+    '                if let Step::Tap(k) | Step::Down(k) | Step::Up(k) = step'
+    "                    && let Some(action) = k.strip_prefix('@')"
+    '                    && !actions.contains(&action)'
+    '                {'
+    '                    actions.push(action);'
+    '                }'
+    '            }'
+) -join $nl
+$factsGrid = $detailOverlay.Substring($factsGridStart, $actionsBuildStart - $factsGridStart).TrimEnd()
+$keyRows = $detailOverlay.Substring($keyRowsStart, $factsGridClose - $keyRowsStart).TrimEnd()
+$factsGridSuffix = $detailOverlay.Substring($factsGridClose + $gridCloseText.Length)
+$rebuiltDetail = @(
+    $actionsBuild
+    $factsGrid
+    $gridCloseText
+    ''
+    '            if !actions.is_empty() && real.is_ok() {'
+    '                note(ui, Icon::Check, "Smart Macros matched this macro''s action tags to your imported Rivals keybinds.", Color32::from_rgb(93, 204, 154));'
+    '                ui.add_space(6.0);'
+    '            }'
+    ''
+    '            if !actions.is_empty() {'
+    '                egui::Grid::new("detail keys").num_columns(2).spacing([22.0, 10.0]).show(ui, |ui| {'
+    $keyRows
+    '                });'
+    '            }'
+) -join $nl
+$detailOverlay = $detailOverlay.Substring(0, $factsGridStart) + $rebuiltDetail + $factsGridSuffix
+$gui = $gui.Substring(0, $overlayStart) + $detailOverlay + $gui.Substring($overlayEnd)
+
+# Guard the regression: the wrapped explanation must sit after the facts grid
+# and before the separate key grid, never inside a constrained Grid cell.
+$overlayStart = $gui.IndexOf("    fn overlay(")
+$overlayEnd = $gui.IndexOf("    fn ", $overlayStart + 10)
+if ($overlayEnd -lt 0) { $overlayEnd = $gui.Length }
+$detailOverlay = $gui.Substring($overlayStart, $overlayEnd - $overlayStart)
+$factsGridStart = $detailOverlay.IndexOf('egui::Grid::new("detail facts")')
+$factsGridClose = $detailOverlay.IndexOf($gridCloseText, $factsGridStart)
+$smartNote = $detailOverlay.IndexOf('note(ui, Icon::Check, "Smart Macros matched this macro''s action tags')
+$keyGrid = $detailOverlay.IndexOf('egui::Grid::new("detail keys")')
+if ($factsGridStart -lt 0 -or $factsGridClose -lt 0 -or $smartNote -le ($factsGridClose + $gridCloseText.Length) -or
+    $keyGrid -le $smartNote -or !$detailOverlay.Contains("for (n, action) in actions.iter().enumerate()")) {
+    throw "The Smart Macros explanation is not in a verified full-width position outside the facts grid."
+}
+
 # The add handler already writes the downloaded macro into the local library with sync().
 # Keep that save behavior and the server download counter; only make the actions clearer.
 if (!$gui.Contains($newMacroImportButton) -or
