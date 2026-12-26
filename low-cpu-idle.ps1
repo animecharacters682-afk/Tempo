@@ -71,13 +71,13 @@ $overlay = $gui.Substring($overlayStart, $overlayEnd - $overlayStart)
 # Normalize the detail action's label only within the Discovery overlay, leaving Macro Studio labels untouched.
 $overlay = $overlay.Replace('tr!("Add to my macros")', '"Download"')
 $overlay = $overlay.Replace('"Download to Your Macros"', '"Download"')
-$detailButtonPattern = '(?m)^([ \t]*)add\s*=\s*button\(ui,\s*Some\(Icon::[A-Za-z0-9_]+\),\s*"Download",\s*Kind::Primary\)\.clicked\(\);'
+$detailButtonPattern = '(?m)^[ \t]*add\s*=\s*button\(ui,\s*Some\(Icon::[A-Za-z0-9_]+\),\s*"Download",\s*Kind::Primary\)\.clicked\(\);'
 $detailButtonMatches = [regex]::Matches($overlay, $detailButtonPattern)
 if ($detailButtonMatches.Count -eq 1) {
     $overlay = [regex]::Replace(
         $overlay,
         $detailButtonPattern,
-        '1add = button(ui, Some(Icon::Download), "Download", Kind::Primary).clicked();',
+        '                    add = button(ui, Some(Icon::Download), "Download", Kind::Primary).clicked();',
         1
     )
 } elseif ($detailButtonMatches.Count -ne 0 -or !$overlay.Contains($newDetailLine)) {
