@@ -194,23 +194,7 @@ $about = Replace-Once $about 'ui.label(RichText::new("Windows desktop").color(MU
 $about = Replace-Once $about 'ui.heading("Keep Tempo up to date");' 'ui.heading("Version and updates");' "About update heading"
 $about = Replace-Once $about 'ui.label(RichText::new("Check for the latest improvements and fixes.").color(MUTED));' 'ui.label(RichText::new("Check GitHub for the latest stable Tempo release.").color(MUTED));' "About update description"
 $about = Replace-Once $about 'button(ui, Some(Icon::Repeat), "Check now", Kind::Primary)' 'button(ui, Some(Icon::Repeat), tr!("Check for updates"), Kind::Primary)' "About update button"
-$oldButtonBlock = @'
-                        } else if button(ui, Some(Icon::Repeat), tr!("Check for updates"), Kind::Primary).clicked() {
-                            self.check_update(ui.ctx(), true);
-                        }
-                    });
-                });
-'@
-$newButtonBlock = @'
-                        } else if button(ui, Some(Icon::Repeat), tr!("Check for updates"), Kind::Primary).clicked() {
-                            self.check_update(ui.ctx(), true);
-                        }
-                    });
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("This checks the public GitHub release. If a newer version exists, open its release page to download it; installation is manual.").small().color(MUTED));
-                });
-'@
-$about = Replace-Once $about $oldButtonBlock $newButtonBlock "About update instructions"
+$about = Replace-Once $about 'ui.label(RichText::new("Check GitHub for the latest stable release.").color(MUTED));' 'ui.label(RichText::new("Check GitHub for the latest stable release. Downloads open in your browser; installation is manual.").color(MUTED));' "About update instructions"
 Write-Utf8 $aboutPath $about
 
 # The legacy locale cleanup runs earlier; restore the About button's fallback afterwards.
