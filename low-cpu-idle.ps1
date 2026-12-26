@@ -42,15 +42,21 @@ if ($addedLabels -gt 0) {
 $gui = $gui.Substring(0, $tileStart) + $tile + $gui.Substring($tileEnd)
 
 $oldDetailAdd = 'tr!("Add to my macros")'
-$newDetailAdd = '"Download to Your Macros"'
+$newDetailAdd = '"Download"'
 if ($gui.Contains($oldDetailAdd)) { $gui = $gui.Replace($oldDetailAdd, $newDetailAdd) }
-elseif (!$gui.Contains($newDetailAdd)) { throw "Could not rename the Discovery detail download action." }
+elseif (!$gui.Contains('button(ui, Some(Icon::Download), "Download", Kind::Primary)')) { throw "Could not rename the Discovery detail download action." }
+
+# The detail action is short enough for its blue button; use the matching download icon.
+$oldDetailButton = 'button(ui, Some(Icon::Plus), "Download", Kind::Primary)'
+$newDetailButton = 'button(ui, Some(Icon::Download), "Download", Kind::Primary)'
+if ($gui.Contains($oldDetailButton)) { $gui = $gui.Replace($oldDetailButton, $newDetailButton) }
+elseif (!$gui.Contains($newDetailButton)) { throw "Could not fit or identify the Discovery detail Download action." }
 
 # The add handler already writes the downloaded macro into the local library with sync().
 # Keep that save behavior and the server download counter; only make the actions clearer.
 if (!$gui.Contains($newMacroImportButton) -or
     !$gui.Contains($newAddButton) -or
-    !$gui.Contains($newDetailAdd) -or
+    !$gui.Contains($newDetailButton) -or
     !$gui.Contains('"Downloaded"') -or
     !$gui.Contains("self.saved.macros.push(Macro { enabled: snap, trigger: String::new(), avatar, ..m.unlisted() });") -or
     !$gui.Contains("self.sync();")) {
