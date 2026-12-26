@@ -90,40 +90,48 @@ $newLikeLabel = '                    let like_label = if m.liked_by_me { "♥ Li
 if ($gui.Contains($oldLikeLabel)) { $gui = $gui.Replace($oldLikeLabel, $newLikeLabel) }
 elseif (!$gui.Contains($newLikeLabel)) { throw "Could not shorten the Discovery like action." }
 
-$oldLikeCountRow = @'
-                if m.id.is_some() {
-                    fact(ui, tr!("Downloads"));
-                    ui.label(m.downloads.to_string());
-                    ui.end_row();
-                }
-'@
-$newLikeCountRow = @'
-                if m.id.is_some() {
-                    fact(ui, tr!("Downloads"));
-                    ui.label(m.downloads.to_string());
-                    ui.end_row();
-                    fact(ui, tr!("Likes"));
-                    ui.label(m.likes.to_string());
-                    ui.end_row();
-                }
-'@
-if ($gui.Contains($oldLikeCountRow)) { $gui = $gui.Replace($oldLikeCountRow, $newLikeCountRow) }
-elseif (!$gui.Contains('fact(ui, tr!("Likes"));')) { throw "Could not separate the Discovery like count from its button label." }
+$likeCountPattern = '(?m)^[ \t]*if m\.id\.is_some\(\) \{\r?\n[ \t]*fact\(ui, tr!\("Downloads"\)\);\r?\n[ \t]*ui\.label\(m\.downloads\.to_string\(\)\);\r?\n[ \t]*ui\.end_row\(\);\r?\n[ \t]*\}'
+$likeCountMatches = [regex]::Matches($gui, $likeCountPattern)
+$likeCountReplacement = @(
+    '                if m.id.is_some() {'
+    '                    fact(ui, tr!("Downloads"));'
+    '                    ui.label(m.downloads.to_string());'
+    '                    ui.end_row();'
+    '                    fact(ui, tr!("Likes"));'
+    '                    ui.label(m.likes.to_string());'
+    '                    ui.end_row();'
+    '                }'
+) -join $nl
+if ($likeCountMatches.Count -eq 1) {
+    $gui = [regex]::Replace(
+        $gui,
+        $likeCountPattern,
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $likeCountReplacement },
+        1
+    )
+} elseif ($likeCountMatches.Count -ne 0 -or !$gui.Contains('fact(ui, tr!("Likes"));')) {
+    throw "Could not safely separate the Discovery like count from its button label."
+}
 
-$oldDetailRepaint = @'
-            paint_steps(ui, well.shrink2(vec2(18.0, 16.0)), &steps, (!calm()).then_some((now - since) as f32), 1.0, m.mode != Mode::Press);
-            ui.ctx().request_repaint();
-            ui.add_space(16.0);
-'@
-$newDetailRepaint = @'
-            paint_steps(ui, well.shrink2(vec2(18.0, 16.0)), &steps, (!calm()).then_some((now - since) as f32), 1.0, m.mode != Mode::Press);
-            if !calm() {
-                ui.ctx().request_repaint();
-            }
-            ui.add_space(16.0);
-'@
-if ($gui.Contains($oldDetailRepaint)) { $gui = $gui.Replace($oldDetailRepaint, $newDetailRepaint) }
-elseif (!$gui.Contains('            if !calm() {' + $nl + '                ui.ctx().request_repaint();')) { throw "Could not avoid unnecessary repainting for a static macro preview." }
+$detailRepaintPattern = '(?m)^[ \t]*paint_steps\(ui, well\.shrink2\(vec2\(18\.0, 16\.0\)\), &steps, \(!calm\(\)\)\.then_some\(\(now - since\) as f32\), 1\.0, m\.mode != Mode::Press\);\r?\n[ \t]*ui\.ctx\(\)\.request_repaint\(\);\r?\n[ \t]*ui\.add_space\(16\.0\);'
+$detailRepaintMatches = [regex]::Matches($gui, $detailRepaintPattern)
+$detailRepaintReplacement = @(
+    '            paint_steps(ui, well.shrink2(vec2(18.0, 16.0)), &steps, (!calm()).then_some((now - since) as f32), 1.0, m.mode != Mode::Press);'
+    '            if !calm() {'
+    '                ui.ctx().request_repaint();'
+    '            }'
+    '            ui.add_space(16.0);'
+) -join $nl
+if ($detailRepaintMatches.Count -eq 1) {
+    $gui = [regex]::Replace(
+        $gui,
+        $detailRepaintPattern,
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $detailRepaintReplacement },
+        1
+    )
+} elseif ($detailRepaintMatches.Count -ne 0 -or !$gui.Contains('if !calm() {')) {
+    throw "Could not safely avoid unnecessary repainting for a static macro preview."
+}
 
 # The add handler already writes the downloaded macro into the local library with sync().
 # Keep that save behavior and the server download counter; only make the actions clearer.
