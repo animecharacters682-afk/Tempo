@@ -274,6 +274,20 @@ def patch_discovery(source: str) -> str:
     source = replace_once(source, 'home.y + 16.0, home.y)', 'home.y + 28.0, home.y)', "Discovery card entrance distance")
     source = replace_once(source, 'let stagger = (n as f64 * 0.035).min(0.35);', 'let stagger = (n as f64 * 0.060).min(0.54);', "Discovery card stagger")
     source = replace_once(source, '/ 0.24) as f32) };', '/ 0.42) as f32) };', "Discovery card entrance duration")
+
+    # Only the configured owner account may pin or unpin any published Discovery macro.
+    source = replace_once(
+        source,
+        '        let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);',
+        '        let admin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin);\n        let can_pin = m.id.is_some() && self.saved.login.as_ref().is_some_and(|login| login.admin && login.id == "1229435501367267380");',
+        "owner-only published macro pin permission",
+    )
+    source = replace_once(
+        source,
+        '                if admin && m.id.is_some() {\n                    toggle_pin = button(ui, None, if m.discovery_pinned { "Unpin" } else { "Pin" }, Kind::Plain).clicked();\n                }',
+        '                if can_pin {\n                    toggle_pin = button(ui, None, if m.discovery_pinned { "Unpin" } else { "Pin" }, Kind::Plain).clicked();\n                }',
+        "owner-only Discovery pin button",
+    )
     return source
 
 
@@ -328,23 +342,30 @@ def patch_tile(source: str) -> str:
         ui.painter().text(verified.center(), Align2::CENTER_CENTER, "VERIFIED", FontId::proportional(8.0), INK);
     }
 
+    // Reserve the Add action first; counters take only the remaining space.
+    // This prevents the fixed-width stats from colliding with the action on narrow cards.
+    let action_width = inner.width().min(76.0).max(56.0);
+    let corner = Rect::from_min_size(pos2(inner.right() - action_width, rect.bottom() - 37.0), vec2(action_width, 27.0));
     if m.id.is_some() {
-        let stats_y = rect.bottom() - 23.0;
-        let download_area = Rect::from_min_size(pos2(inner.left(), rect.bottom() - 37.0), vec2(91.0, 27.0));
-        let like_area = Rect::from_min_size(pos2(inner.left() + 95.0, rect.bottom() - 37.0), vec2(78.0, 27.0));
-        let download_response = ui.interact(download_area, key.with("download-stats"), Sense::hover())
-            .on_hover_text(tr!("Downloads: {count}", count = m.downloads));
-        download_response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, tr!("Downloads: {count}", count = m.downloads)));
-        paint_icon(&ui, pos2(download_area.left() + 8.0, stats_y), Icon::Download, MUTED, 1.0);
-        ui.painter().text(pos2(download_area.left() + 21.0, stats_y), Align2::LEFT_CENTER, format!("{} downloads", short(m.downloads)), FontId::proportional(10.5), MUTED);
-        let like_response = ui.interact(like_area, key.with("like-stats"), Sense::hover())
-            .on_hover_text(tr!("Likes: {count}", count = m.likes));
-        like_response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, tr!("Likes: {count}", count = m.likes)));
-        ui.painter().text(pos2(like_area.left() + 5.0, stats_y), Align2::LEFT_CENTER, "♥", FontId::proportional(13.0), if m.liked_by_me { VIOLET } else { MUTED });
-        ui.painter().text(pos2(like_area.left() + 19.0, stats_y), Align2::LEFT_CENTER, format!("{} likes", short(m.likes)), FontId::proportional(10.5), MUTED);
+        let stats_y = corner.center().y;
+        let stats_width = (corner.left() - inner.left() - 8.0).max(0.0);
+        if stats_width >= 46.0 {
+            let download_area = Rect::from_min_size(pos2(inner.left(), rect.bottom() - 37.0), vec2(48.0, 27.0));
+            let download_response = ui.interact(download_area, key.with("download-stats"), Sense::hover())
+                .on_hover_text(tr!("Downloads: {count}", count = m.downloads));
+            download_response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, tr!("Downloads: {count}", count = m.downloads)));
+            paint_icon(&ui, pos2(download_area.left() + 5.0, stats_y), Icon::Download, MUTED, 1.0);
+            ui.painter().text(pos2(download_area.left() + 18.0, stats_y), Align2::LEFT_CENTER, short(m.downloads), FontId::proportional(10.0), MUTED);
+        }
+        if stats_width >= 101.0 {
+            let like_area = Rect::from_min_size(pos2(inner.left() + 53.0, rect.bottom() - 37.0), vec2(48.0, 27.0));
+            let like_response = ui.interact(like_area, key.with("like-stats"), Sense::hover())
+                .on_hover_text(tr!("Likes: {count}", count = m.likes));
+            like_response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, tr!("Likes: {count}", count = m.likes)));
+            ui.painter().text(pos2(like_area.left() + 3.0, stats_y), Align2::LEFT_CENTER, "♥", FontId::proportional(12.0), if m.liked_by_me { VIOLET } else { MUTED });
+            ui.painter().text(pos2(like_area.left() + 17.0, stats_y), Align2::LEFT_CENTER, short(m.likes), FontId::proportional(10.0), MUTED);
+        }
     }
-
-    let corner = Rect::from_min_size(pos2(rect.right() - 91.0, rect.bottom() - 39.0), vec2(77.0, 29.0));
     let mut add = false;
     if added {
         ui.interact(corner, key.with("added"), Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, tr!("Added")));
@@ -473,7 +494,7 @@ def main() -> None:
     source, widgets = patch_motion(source, widgets)
     if 'fn market(&mut self, ui: &mut Ui)' not in source or 'fn market_content(&mut self, ui: &mut Ui)' not in source:
         raise SystemExit("Discovery landing-page verification failed.")
-    for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'format!("{} downloads", short(m.downloads))']:
+    for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'Reserve the Add action first', 'let can_pin = m.id.is_some()', 'if can_pin {']:
         if expected not in source:
             raise SystemExit(f"Interface verification failed: {expected}")
     write(gui_path, source)
