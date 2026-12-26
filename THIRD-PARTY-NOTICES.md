@@ -14,6 +14,10 @@ The supplied project materials also record an upstream no-sale notice. Until the
 
 The source comments attribute the "Easing" motion reference (Motion Prompt #009) and "Liquid motion" motion reference (Motion Prompt #013) to Shohei Ohtaki under MIT terms. The copyright attribution for Liquid motion is retained in the bundled `LICENSE`. Keep these credits with the source.
 
+## Inter variable font
+
+Tempo bundles the Inter variable typeface from the Google Fonts project (Inter[opsz,wght].ttf) for its desktop interface. Inter was designed for computer screens by the Inter Project Authors. The font is distributed under the SIL Open Font License 1.1; the full license is included at `assets/fonts/OFL.txt`. The font is embedded unmodified and is not sold separately. Inter is a reserved font name under the OFL; modified derivatives must follow the reserved-name terms.
+
 ## Rust dependencies
 
 The application uses third-party Rust crates listed in `Cargo.toml`. Each crate has its own license and notices. This file is not a complete inventory of every transitive dependency; generate and review a dependency-license report before wider redistribution.
