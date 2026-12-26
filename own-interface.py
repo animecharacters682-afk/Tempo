@@ -494,9 +494,11 @@ def main() -> None:
     source, widgets = patch_motion(source, widgets)
     if 'fn market(&mut self, ui: &mut Ui)' not in source or 'fn market_content(&mut self, ui: &mut Ui)' not in source:
         raise SystemExit("Discovery landing-page verification failed.")
-    for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'Reserve the Add action first', 'let can_pin = m.id.is_some()', 'if can_pin {']:
+    for expected in ['Find your next macro.', 'RIVALS MACRO STUDIO', 'let progress = |age| ease_out(age / 0.72);', 'Motion effects', 'set_motion(saved.motion);', 'restart transition', 'Reserve the Add action first', 'let can_pin = admin;', 'if can_pin {']:
         if expected not in source:
             raise SystemExit(f"Interface verification failed: {expected}")
+    if any(__import__("re").search(r"\\b\\d{18,21}\\b", line) for line in source.splitlines()):
+        raise SystemExit("Discovery UI must not embed a Discord account ID; use the API admin permission.")
     write(gui_path, source)
     write(widgets_path, widgets)
     print("Applied ZyroFlow's distinct workspace rail, visible page transitions, motion preference, animated Discovery hero, and redesigned macro cards.")
