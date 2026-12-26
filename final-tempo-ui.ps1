@@ -229,9 +229,9 @@ $newWorkspaceRail = @'
                 }
 
                 ui.add_space(18.0);
-                ui.label(RichText::new(tr!("ACCOUNT")).size(10.0).strong().color(MUTED));
+                ui.label(RichText::new("ACCOUNT").size(10.0).strong().color(MUTED));
                 ui.add_space(7.0);
-                self.workspace_rail_item(ui, Page::Account, Icon::Info, tr!("Account"), "account");
+                self.workspace_rail_item(ui, Page::Account, Icon::Info, "Account", "account");
                 self.workspace_rail_item(ui, Page::Settings, Icon::Sliders, tr!("Settings"), "settings");
 
                 // About is a normal, always-visible app destination, never hidden in OWNER.
