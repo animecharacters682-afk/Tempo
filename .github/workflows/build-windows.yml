@@ -37,6 +37,7 @@ on:
       - "low-cpu-idle.ps1"
       - "final-tempo-ui.ps1"
       - "assets/fonts/**"
+      - "changelog.json"
       - "release-safety.ps1"
       - "rebrand-tempo.ps1"
       - "preserve-original-sounds.ps1"
@@ -75,6 +76,12 @@ jobs:
           if (!(Test-Path "workspace/ZyroFlow/Cargo.toml")) {
             throw "The ZIP does not contain workspace/ZyroFlow/Cargo.toml."
           }
+      - name: Use the shared Tempo changelog
+        shell: pwsh
+        run: |
+          if (!(Test-Path "changelog.json")) { throw "The shared Tempo changelog is missing." }
+          Copy-Item -LiteralPath "changelog.json" -Destination "workspace/ZyroFlow/changelog.json" -Force
+
 
       - name: Apply verified source fixes
         shell: pwsh

@@ -1,0 +1,23 @@
+{
+  "versions": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-23",
+      "changes": [
+        "Introduced the refreshed Tempo 1.00 workspace with clearer navigation and a redesigned Discovery experience.",
+        "Added visible download and like totals to published community macros.",
+        "Improved macro browsing, catalogue search and interaction feedback.",
+        "Promoted Tempo to its first 1.00 release line with consistent version labels and release metadata."
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-23",
+      "changes": [
+        "Initial Tempo desktop build based on the permitted macro-engine reference.",
+        "Electric-blue visual identity and original geometric Z mark.",
+        "Zyro Central activation-code authorization and live Discovery API integration."
+      ]
+    }
+  ]
+}
