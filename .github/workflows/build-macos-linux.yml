@@ -356,6 +356,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$audit" | Out-Null
           Copy-Item -LiteralPath "workspace/ZyroFlow/src" -Destination "$audit/src" -Recurse -Force
           Copy-Item -LiteralPath "workspace/ZyroFlow/Cargo.toml" -Destination "$audit/Cargo.toml" -Force
+          Copy-Item -LiteralPath "workspace/ZyroFlow/changelog.json" -Destination "$audit/changelog.json" -Force
           if (Test-Path "workspace/ZyroFlow/Cargo.lock") { Copy-Item "workspace/ZyroFlow/Cargo.lock" "$audit/Cargo.lock" -Force }
           if (Test-Path "workspace/ZyroFlow/assets/lang/en.json") { Copy-Item "workspace/ZyroFlow/assets/lang/en.json" "$audit/en.json" -Force }
           if (Test-Path "workspace/ZyroFlow/assets/fonts") { Copy-Item "workspace/ZyroFlow/assets/fonts" "$audit/fonts" -Recurse -Force }
