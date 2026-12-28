@@ -745,6 +745,233 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
 
 """
     gui = replace_once(gui, helper_anchor, helpers + helper_anchor, "backup helper insertion")
+
+    // Put Input Mapper and detected-device controls on a dedicated Controls destination.
+    gui = replace_once(
+        gui,
+        """enum Page {
+    Settings,
+    Account,
+    Library,
+    Favorites,
+    Maker,
+    Market,""",
+        """enum Page {
+    Settings,
+    Account,
+    Library,
+    Favorites,
+    Maker,
+    Controls,
+    Market,""",
+        "Controls page enum",
+    )
+    gui = replace_once(gui, "    const COUNT: usize = 9;", "    const COUNT: usize = 10;", "Controls page count")
+    gui = replace_once(
+        gui,
+        """            (Self::Maker, Icon::Plus, tr!("Make a macro")),
+            (Self::Market, Icon::Grid, tr!("Discovery")),""",
+        """            (Self::Maker, Icon::Plus, tr!("Make a macro")),
+            (Self::Controls, Icon::Keys, "Controls"),
+            (Self::Market, Icon::Grid, tr!("Discovery")),""",
+        "Controls page tab",
+    )
+    gui = replace_once(
+        gui,
+        """            Self::Maker => Some(tr!("Entering Macro Studio")),
+            Self::Market => Some(tr!("Entering Discovery")),""",
+        """            Self::Maker => Some(tr!("Entering Macro Studio")),
+            Self::Controls => Some("Entering Controls"),
+            Self::Market => Some(tr!("Entering Discovery")),""",
+        "Controls page loading label",
+    )
+    gui = replace_once(
+        gui,
+        """            Some("maker" | "edit") => Page::Maker,
+            Some("about" | "news") => Page::About,""",
+        """            Some("maker" | "edit") => Page::Maker,
+            Some("controls") => Page::Controls,
+            Some("about" | "news") => Page::About,""",
+        "Controls page deep link",
+    )
+    gui = replace_once(
+        gui,
+        """                    self.workspace_rail_item(ui, Page::Maker, Icon::Plus, tr!("Make a macro"), "maker");
+                    self.workspace_rail_item(ui, Page::Favorites, Icon::Pin, "Favorites", "favorites");""",
+        """                    self.workspace_rail_item(ui, Page::Maker, Icon::Plus, tr!("Make a macro"), "maker");
+                    self.workspace_rail_item(ui, Page::Controls, Icon::Keys, "Controls", "controls");
+                    self.workspace_rail_item(ui, Page::Favorites, Icon::Pin, "Favorites", "favorites");""",
+        "Controls workspace navigation",
+    )
+    gui = replace_once(
+        gui,
+        """        for page in [Page::Library, Page::Favorites, Page::Maker, Page::Market, Page::Creator] {""",
+        """        for page in [Page::Library, Page::Favorites, Page::Maker, Page::Controls, Page::Market, Page::Creator] {""",
+        "Controls alternate navigation",
+    )
+    gui = replace_once(
+        gui,
+        """                        Page::Maker if !self.ready() => self.gate(ui, tr!("Make a macro")),
+                        Page::Maker => self.maker(ui),""",
+        """                        Page::Maker if !self.ready() => self.gate(ui, tr!("Make a macro")),
+                        Page::Maker => self.maker(ui),
+                        Page::Controls if !self.ready() => self.gate(ui, "Controls"),
+                        Page::Controls => self.controls(ui),""",
+        "Controls page route",
+    )
+
+    // Reuse the existing global capture listener for the Input Mapper source and replacement fields.
+    gui = replace_once(
+        gui,
+        """    RecordStart,
+    RecordPause,
+    RecordStop,
+}""",
+        """    RecordStart,
+    RecordPause,
+    RecordStop,
+    InputMapFrom(usize),
+    InputMapTo(usize),
+}""",
+        "Input Mapper capture targets",
+    )
+    gui = replace_once(
+        gui,
+        """                    Target::RecordStart | Target::RecordPause | Target::RecordStop => {
+                        let index = match target { Target::RecordStart => 0, Target::RecordPause => 1, _ => 2 };
+                        let current = self.saved.recording_hotkeys.inputs();
+                        if current.iter().enumerate().any(|(at, key)| at != index && *key == Some(input)) {
+                            self.say(ctx, tr!("Each recording hotkey must be different."), true);
+                        } else {
+                            let name = input.name().to_owned();
+                            match target {
+                                Target::RecordStart => self.saved.recording_hotkeys.start = name,
+                                Target::RecordPause => self.saved.recording_hotkeys.pause = name,
+                                Target::RecordStop => self.saved.recording_hotkeys.stop = name,
+                                _ => unreachable!(),
+                            }
+                            self.engine.set_record_hotkeys(self.saved.recording_hotkeys.inputs());
+                            self.say(ctx, tr!("Recording hotkey saved."), false);
+                        }
+                    }
+                }""",
+        """                    Target::RecordStart | Target::RecordPause | Target::RecordStop => {
+                        let index = match target { Target::RecordStart => 0, Target::RecordPause => 1, _ => 2 };
+                        let current = self.saved.recording_hotkeys.inputs();
+                        if current.iter().enumerate().any(|(at, key)| at != index && *key == Some(input)) {
+                            self.say(ctx, tr!("Each recording hotkey must be different."), true);
+                        } else {
+                            let name = input.name().to_owned();
+                            match target {
+                                Target::RecordStart => self.saved.recording_hotkeys.start = name,
+                                Target::RecordPause => self.saved.recording_hotkeys.pause = name,
+                                Target::RecordStop => self.saved.recording_hotkeys.stop = name,
+                                _ => unreachable!(),
+                            }
+                            self.engine.set_record_hotkeys(self.saved.recording_hotkeys.inputs());
+                            self.say(ctx, tr!("Recording hotkey saved."), false);
+                        }
+                    }
+                    Target::InputMapFrom(index) | Target::InputMapTo(index) => {
+                        let name = input.name().to_owned();
+                        let mut valid = false;
+                        if let Some(mapping) = self.saved.input_mappings.get_mut(index) {
+                            match target {
+                                Target::InputMapFrom(_) => mapping.from = name,
+                                Target::InputMapTo(_) => mapping.to = name,
+                                _ => unreachable!(),
+                            }
+                            valid = mapping.from != mapping.to;
+                            if !valid { mapping.enabled = false; }
+                        }
+                        self.sync();
+                        if valid {
+                            self.say(ctx, "Input mapping saved.", false);
+                        } else {
+                            self.say(ctx, "Source and replacement must be different. Mapping turned off.", true);
+                        }
+                    }
+                }""",
+        "Input Mapper capture result routing",
+    )
+
+    // Move the mapper and detected devices out of Settings; leave Automatic Backup in Settings.
+    input_start = gui.find('        ui.add_space(14.0);\n        ui.heading("Input Mapper");')
+    input_end_marker = "        self.hardware_panel(ui);"
+    input_end = gui.find(input_end_marker, input_start)
+    if input_start < 0 or input_end < 0:
+        raise SystemExit("Could not find the Settings Input Mapper block to move.")
+    input_end += len(input_end_marker)
+    gui = gui[:input_start] + gui[input_end:]
+
+    controls_method = """    fn controls(&mut self, ui: &mut Ui) {
+        head(
+            ui,
+            "Controls",
+            "Click a field, then press the physical key or mouse button you want to use.",
+            600.0,
+            |_| {},
+        );
+        egui::ScrollArea::vertical().id_salt("tempo-controls-scroll").auto_shrink(false).show(ui, |ui| {
+            card(ui, |ui| {
+                ui.heading("Input Mapper");
+                ui.label(RichText::new("Remap a keyboard key or mouse button. The original input is blocked and the replacement follows its press and release while Roblox is focused.").color(MUTED));
+                ui.add_space(10.0);
+                if cfg!(windows) {
+                    let binding = self.binding;
+                    let capture_pending = binding.is_some_and(|target| matches!(target, Target::InputMapFrom(_) | Target::InputMapTo(_)));
+                    let mut capture_request = None;
+                    let mut remove_mapping = None;
+                    let mut mapping_changed = false;
+                    for (index, mapping) in self.saved.input_mappings.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            mapping_changed |= ui.checkbox(&mut mapping.enabled, "On").changed();
+                            let from_label = if binding == Some(Target::InputMapFrom(index)) { "Press a key or mouse button…" } else { mapping.from.as_str() };
+                            if button(ui, Some(Icon::Keys), from_label, if binding == Some(Target::InputMapFrom(index)) { Kind::Primary } else { Kind::Plain }).clicked() {
+                                capture_request = Some(Target::InputMapFrom(index));
+                            }
+                            ui.label("→");
+                            let to_label = if binding == Some(Target::InputMapTo(index)) { "Press replacement…" } else { mapping.to.as_str() };
+                            if button(ui, Some(Icon::Keys), to_label, if binding == Some(Target::InputMapTo(index)) { Kind::Primary } else { Kind::Plain }).clicked() {
+                                capture_request = Some(Target::InputMapTo(index));
+                            }
+                            if !capture_pending && button(ui, None, "Remove", Kind::Quiet).clicked() {
+                                remove_mapping = Some(index);
+                            }
+                        });
+                    }
+                    if let Some(index) = remove_mapping {
+                        self.saved.input_mappings.remove(index);
+                        mapping_changed = true;
+                    }
+                    if !capture_pending && button(ui, None, "Add Mapping", Kind::Primary).clicked() {
+                        self.saved.input_mappings.push(InputMapping::default());
+                        mapping_changed = true;
+                    }
+                    if mapping_changed { self.sync(); }
+                    if let Some(target) = capture_request {
+                        self.binding = Some(target);
+                        self.engine.capture();
+                    }
+                    if capture_pending {
+                        note(ui, Icon::Info, "Press the key or mouse button now. Press Escape to cancel.", MUTED);
+                    }
+                } else {
+                    note(ui, Icon::Info, "Input Mapper is Windows-only. Your mappings are saved but are not applied on macOS or Linux.", MUTED);
+                }
+            });
+            ui.add_space(14.0);
+            self.hardware_panel(ui);
+        });
+    }
+
+"""
+    gui = replace_once(
+        gui,
+        """    fn settings_fields(&mut self, ui: &mut Ui, was: bool) {""",
+        controls_method + """    fn settings_fields(&mut self, ui: &mut Ui, was: bool) {""",
+        "Controls page implementation",
+    )
     write(gui_path, gui)
 
     manifest_path = project / "Cargo.toml"
