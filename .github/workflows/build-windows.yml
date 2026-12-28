@@ -348,6 +348,36 @@ jobs:
           path: ${{ runner.temp }}/tempo-1.10-baseline.zip
           retention-days: 1
 
+      - name: Export decompressed Tempo 1.10 patch for diagnostics
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64, pathlib, zlib
+          encoded = pathlib.Path("tempo-1.10.patch.gz.b64").read_text().strip()
+          archive = base64.b64decode(encoded)
+          offset = 10
+          flags = archive[3]
+          if flags & 4:
+              offset += 2 + int.from_bytes(archive[offset:offset+2], "little")
+          for flag in (8, 16):
+              if flags & flag:
+                  offset = archive.index(b"\\0", offset) + 1
+          if flags & 2:
+              offset += 2
+          inflater = zlib.decompressobj(-zlib.MAX_WBITS)
+          patch = inflater.decompress(archive[offset:-8]) + inflater.flush()
+          pathlib.Path("Tempo-1.10-raw.patch").write_bytes(patch)
+          print("Decoded", len(patch), "patch bytes; DEFLATE EOF:", inflater.eof)
+          PY
+
+      - name: Upload decompressed Tempo 1.10 patch diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tempo-1.10-Raw-Patch-Diagnostic
+          path: Tempo-1.10-raw.patch
+          retention-days: 1
+
       - name: Apply Tempo 1.10 features and release metadata
         run: python tempo-1.10.py workspace/ZyroFlow
 
