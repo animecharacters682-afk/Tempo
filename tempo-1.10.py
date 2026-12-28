@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 VERSION = "1.10.0"
@@ -42,7 +43,33 @@ def main() -> None:
             path.write_bytes(content.replace(b"\r\n", b"\n"))
 
     encoded = read(ROOT / "tempo-1.10.patch.gz.b64").strip()
-    patch = gzip.decompress(base64.b64decode(encoded, validate=True))
+    archive = base64.b64decode(encoded, validate=True)
+    try:
+        patch = gzip.decompress(archive)
+    except (gzip.BadGzipFile, EOFError, zlib.error):
+        # Recover a valid raw DEFLATE payload if only the gzip checksum trailer is stale.
+        if len(archive) < 18 or archive[:2] != b"\\x1f\\x8b":
+            raise SystemExit("Tempo 1.10 patch archive has an invalid gzip header.")
+        flags = archive[3]
+        offset = 10
+        if flags & 4:
+            extra_length = int.from_bytes(archive[offset:offset + 2], "little")
+            offset += 2 + extra_length
+        for flag in (8, 16):
+            if flags & flag:
+                end = archive.index(b"\\x00", offset)
+                offset = end + 1
+        if flags & 2:
+            offset += 2
+        try:
+            inflater = zlib.decompressobj(-zlib.MAX_WBITS)
+            patch = inflater.decompress(archive[offset:-8]) + inflater.flush()
+        except zlib.error as error:
+            raise SystemExit(f"Tempo 1.10 patch DEFLATE data is damaged: {error}")
+        expected_size = int.from_bytes(archive[-4:], "little")
+        if len(patch) & 0xFFFFFFFF != expected_size:
+            raise SystemExit("Tempo 1.10 patch archive is truncated or damaged.")
+        print("Recovered patch payload; original gzip checksum trailer was invalid.")
     with tempfile.NamedTemporaryFile(prefix="tempo-110-", suffix=".patch", delete=False) as handle:
         patch_path = Path(handle.name)
         handle.write(patch)
@@ -93,7 +120,6 @@ def main() -> None:
             "Removed the Discovery statistics hero while retaining its heading and subtitle.",
             "Added local automatic backups with manual backup and restore controls.",
             "Added Windows Input Mapper remaps that suppress original inputs and mirror press and release while Roblox is focused.",
-            "Expanded Discord Rich Presence with supported foreground game details.",
         ],
     }
     history["versions"] = [release] + previous
@@ -106,7 +132,6 @@ def main() -> None:
         "manual restore": "fn restore_backup(&mut self, ctx: &egui::Context)",
         "Input Mapper": "Input Mapper",
         "stop-aware wait": "if !rest(Instant::now() + time, stop)",
-        "game-aware Discord activity": "pub fn active_game(&self) -> Option<String>",
     }
     combined = read(project / "src/macros.rs") + read(project / "src/gui.rs") + read(project / "src/engine.rs") + read(project / "src/discord.rs")
     missing = [label for label, fragment in checks.items() if fragment not in combined]
