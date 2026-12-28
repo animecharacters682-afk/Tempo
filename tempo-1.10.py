@@ -130,11 +130,9 @@ def main() -> None:
     hook_start = engine.find("mod hook {")
     if hook_start < 0:
         raise SystemExit("Could not find the Windows input hook module.")
-    hook_end = engine.find("\n}", hook_start)
-    if hook_end < 0:
-        raise SystemExit("Could not find the end of the Windows input hook module.")
-    hook = engine[hook_start:hook_end]
-    import_lines = [line for line in hook.splitlines()[1:] if line.lstrip().startswith("use ")]
+    # Imports are declared at the top of the module; do not depend on its closing-brace formatting.
+    hook_prefix = engine[hook_start:].splitlines()[1:16]
+    import_lines = [line for line in hook_prefix if line.lstrip().startswith("use ")]
     imports = "\n".join(import_lines)
     additions = []
     if not re.search(r"\bInput\b", imports):
