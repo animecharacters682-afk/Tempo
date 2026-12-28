@@ -48,7 +48,7 @@ def main() -> None:
         patch = gzip.decompress(archive)
     except (gzip.BadGzipFile, EOFError, zlib.error):
         # Recover a valid raw DEFLATE payload if only the gzip checksum trailer is stale.
-        if len(archive) < 18 or archive[:2] != b"\\x1f\\x8b":
+        if len(archive) < 18 or archive[:2] != bytes((31, 139)):
             raise SystemExit("Tempo 1.10 patch archive has an invalid gzip header.")
         flags = archive[3]
         offset = 10
@@ -57,7 +57,7 @@ def main() -> None:
             offset += 2 + extra_length
         for flag in (8, 16):
             if flags & flag:
-                end = archive.index(b"\\x00", offset)
+                end = archive.index(bytes((0,)), offset)
                 offset = end + 1
         if flags & 2:
             offset += 2
