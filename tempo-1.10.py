@@ -100,7 +100,7 @@ def main() -> None:
                     rest(Instant::now() + time, stop);
                 }""",
         """                Act::Wait(time) => {
-                    if !rest(Instant::now() + time, stop) {
+                    if !rest(Instant::now() + *time, stop) {
                         break 'run;
                     }
                 }""",
