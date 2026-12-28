@@ -46,7 +46,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: zyroflow-multiplatform-${{ github.ref }}
+  # Keep each source revision independent so a stale queued matrix cannot block the current release candidate.
+  group: zyroflow-multiplatform-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 
