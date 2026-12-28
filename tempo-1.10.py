@@ -333,16 +333,50 @@ def main() -> None:
     )
     engine = replace_once(
         engine,
+        """    unsafe extern "system" fn pointer(code: i32, w: usize, l: isize) -> isize {""",
+        """    fn mouse_button(message: usize, data: u32) -> Option<(usize, bool)> {
+        match message {
+            0x201 => Some((0x01, true)),
+            0x202 => Some((0x01, false)),
+            0x204 => Some((0x02, true)),
+            0x205 => Some((0x02, false)),
+            0x207 => Some((0x04, true)),
+            0x208 => Some((0x04, false)),
+            0x20B => match (data >> 16) & 0xFFFF {
+                1 => Some((0x05, true)),
+                2 => Some((0x06, true)),
+                _ => None,
+            },
+            0x20C => match (data >> 16) & 0xFFFF {
+                1 => Some((0x05, false)),
+                2 => Some((0x06, false)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    unsafe extern "system" fn pointer(code: i32, w: usize, l: isize) -> isize {""",
+        "explicit XBUTTON decoder",
+    )
+    engine = replace_once(
+        engine,
+        """        let side = if event.data >> 16 == 2 { 0x06 } else { 0x05 };
+        let button =
+            [(0x201, 0x202, 0x01), (0x204, 0x205, 0x02), (0x207, 0x208, 0x04), (0x20B, 0x20C, side)].into_iter().find(|b| w == b.0 || w == b.1);
+""",
+        "",
+        "remove ambiguous side-button branch",
+    )
+    engine = replace_once(
+        engine,
         """        if let Some((down, _, vk)) = button
             && event.extra != OURS
         {
             DOWN[vk].store(w == down, Relaxed);
         }
         unsafe { CallNextHookEx(0, code, w, l) }""",
-        """        if let Some((down, _, vk)) = button
-            && event.extra != OURS
-        {
-            let pressed = w == down;
+        """        if event.extra != OURS && let Some((vk, pressed)) = mouse_button(w, event.data) {
             DOWN[vk].store(pressed, Relaxed);
             if pressed {
                 if roblox_is_front() && let Some(replacement) = mapping(vk) {
@@ -360,6 +394,32 @@ def main() -> None:
         }
         unsafe { CallNextHookEx(0, code, w, l) }""",
         "mouse remap interception",
+    )
+    engine = replace_once(
+        engine,
+        """        /// The tests here share the table of what is held, so they take turns.
+        static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());""",
+        """        /// The tests here share the table of what is held, so they take turns.
+        static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+        #[test]
+        fn both_xbuttons_are_decoded_on_press_and_release() {
+            assert_eq!(mouse_button(0x20B, 1 << 16), Some((0x05, true)));
+            assert_eq!(mouse_button(0x20C, 1 << 16), Some((0x05, false)));
+            assert_eq!(mouse_button(0x20B, 2 << 16), Some((0x06, true)));
+            assert_eq!(mouse_button(0x20C, 2 << 16), Some((0x06, false)));
+            assert_eq!(mouse_button(0x20B, 0), None);
+        }
+
+        #[test]
+        fn remapped_physical_press_remains_held_until_release() {
+            let _turn = TURN.lock().unwrap();
+            ACTIVE[0x05].store(0x42, Relaxed);
+            assert!(remapped_down(0x05));
+            ACTIVE[0x05].store(0, Relaxed);
+            assert!(!remapped_down(0x05));
+        }""",
+        "XBUTTON regression tests",
     )
     write(engine_path, engine)
 
