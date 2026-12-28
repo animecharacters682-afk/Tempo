@@ -164,7 +164,7 @@ jobs:
       - name: Refresh sign-in and workspace UI; add macOS and Linux device detection
         run: python3 polish-platform.py workspace/ZyroFlow
       - name: Validate Python build patch syntax
-        run: python3 -m py_compile polish-platform.py discovery-motion.py own-interface.py
+        run: python3 -m py_compile polish-platform.py discovery-motion.py own-interface.py tempo-1.10.py
 
 
       - name: Add Discovery card animations and visible download/like totals
