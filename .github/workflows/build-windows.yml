@@ -466,10 +466,6 @@ jobs:
           path: dist/Tempo-1.10-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
-) {
-            throw "Set the TEMPO_DISCORD_APP_ID repository variable to Tempo's Discord Application ID."
-          }
-
       - name: Build Tempo
         working-directory: workspace/ZyroFlow
         env:
