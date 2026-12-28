@@ -1,0 +1,56 @@
+name: Inspect Tempo 1.10 patch archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-110-patch.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Decode the patch archive without trusting its gzip trailer
+        run: |
+          python - <<'PY'
+          import base64
+          import pathlib
+          import zlib
+
+          encoded = pathlib.Path("tempo-1.10.patch.gz.b64").read_text().strip()
+          archive = base64.b64decode(encoded, validate=True)
+          if len(archive) < 18 or archive[:2] != bytes((31, 139)):
+              raise SystemExit("Invalid gzip header")
+          flags = archive[3]
+          offset = 10
+          if flags & 4:
+              extra_length = int.from_bytes(archive[offset:offset + 2], "little")
+              offset += 2 + extra_length
+          for flag in (8, 16):
+              if flags & flag:
+                  offset = archive.index(bytes((0,)), offset) + 1
+          if flags & 2:
+              offset += 2
+          inflater = zlib.decompressobj(-zlib.MAX_WBITS)
+          patch = inflater.decompress(archive[offset:-8]) + inflater.flush()
+          if not inflater.eof:
+              raise SystemExit("DEFLATE stream is truncated")
+          pathlib.Path("Tempo-1.10-raw.patch").write_bytes(patch)
+          print(f"Decoded {len(patch)} bytes; gzip trailer size={int.from_bytes(archive[-4:], 'little')}; EOF={inflater.eof}")
+          for i, line in enumerate(patch.decode("utf-8", errors="replace").splitlines(), 1):
+              if i <= 120 or line.startswith(("diff --git ", "@@ ")):
+                  print(f"{i}: {line}")
+          PY
+
+      - name: Upload raw diagnostic patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tempo-1.10-Raw-Patch-Diagnostic
+          path: Tempo-1.10-raw.patch
+          retention-days: 1
