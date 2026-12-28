@@ -1,4 +1,5 @@
 name: Build Tempo 1.10 for Windows
+# Re-run after fixing the 1.10 patcher's gzip header parsing.
 
 on:
   workflow_dispatch:
