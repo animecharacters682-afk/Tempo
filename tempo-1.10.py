@@ -66,10 +66,20 @@ def main() -> None:
             patch = inflater.decompress(archive[offset:-8]) + inflater.flush()
         except zlib.error as error:
             raise SystemExit(f"Tempo 1.10 patch DEFLATE data is damaged: {error}")
+        # The gzip trailer can be stale even when the raw DEFLATE stream is complete.
+        # Never accept a truncated stream: require the DEFLATE end marker, then let
+        # git apply --check validate the full patch before any source files are changed.
+        if not inflater.eof:
+            raise SystemExit("Tempo 1.10 patch archive is truncated: DEFLATE stream did not reach its end marker.")
         expected_size = int.from_bytes(archive[-4:], "little")
-        if len(patch) & 0xFFFFFFFF != expected_size:
-            raise SystemExit("Tempo 1.10 patch archive is truncated or damaged.")
-        print("Recovered patch payload; original gzip checksum trailer was invalid.")
+        if (len(patch) & 0xFFFFFFFF) != expected_size:
+            print(
+                "Gzip size trailer mismatch "
+                f"(trailer={expected_size}, decoded={len(patch)}); "
+                "DEFLATE stream ended cleanly, so validating the patch with git."
+            )
+        else:
+            print("Recovered patch payload; original gzip checksum trailer was invalid.")
     with tempfile.NamedTemporaryFile(prefix="tempo-110-", suffix=".patch", delete=False) as handle:
         patch_path = Path(handle.name)
         handle.write(patch)
