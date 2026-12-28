@@ -307,7 +307,8 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
     std::fs::write(&target, payload).map_err(|why| why.to_string())?;
     entries.push(target.clone());
     entries.sort_by_key(|path| std::fs::metadata(path).and_then(|meta| meta.modified()).unwrap_or(std::time::UNIX_EPOCH));
-    for stale in entries.into_iter().take(entries.len().saturating_sub(10)) {
+    let excess = entries.len().saturating_sub(10);
+    for stale in entries.into_iter().take(excess) {
         let _ = std::fs::remove_file(stale);
     }
     Ok(target)
