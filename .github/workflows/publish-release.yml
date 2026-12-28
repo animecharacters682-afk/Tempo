@@ -52,7 +52,7 @@ jobs:
               );
               for (const candidate of windowsCandidates) {
                 const pairedMacLinux = runs.find(run =>
-                  run.name === "Build Tempo for macOS and Linux" &&
+                  run.name === "Build Tempo 1.01 for macOS and Linux" &&
                   run.head_sha === candidate.head_sha
                 );
                 if (pairedMacLinux) {
@@ -73,7 +73,7 @@ jobs:
               run.head_sha === sourceSha
             );
             const macLinuxRun = runs.find(run =>
-              run.name === "Build Tempo for macOS and Linux" &&
+              run.name === "Build Tempo 1.01 for macOS and Linux" &&
               run.head_sha === sourceSha
             );
 
