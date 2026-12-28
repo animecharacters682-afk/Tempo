@@ -125,13 +125,33 @@ def main() -> None:
         "engine Input Mapper setter",
     )
 
-    engine = replace_once(engine, "mod hook {\\n    use std::sync::atomic", "mod hook {\\n    use super::Input;\\n    use std::sync::atomic", "Input Mapper hook import")
-    engine = replace_once(
-        engine,
-        "    use std::sync::{OnceLock, mpsc};",
-        "    use std::sync::{Mutex, OnceLock, mpsc};",
-        "Input Mapper foreground synchronization",
-    )
+    # The build-pack scripts may already have added one or more of these imports.
+    # Inspect the hook's actual import block and add only what is missing.
+    hook_start = engine.find("mod hook {")
+    if hook_start < 0:
+        raise SystemExit("Could not find the Windows input hook module.")
+    hook_end = engine.find("\\n}", hook_start)
+    if hook_end < 0:
+        raise SystemExit("Could not find the end of the Windows input hook module.")
+    hook = engine[hook_start:hook_end]
+    import_lines = [line for line in hook.splitlines()[1:] if line.lstrip().startswith("use ")]
+    imports = "\\n".join(import_lines)
+    additions = []
+    if not re.search(r"\\bInput\\b", imports):
+        additions.append("    use super::Input;")
+    if not re.search(r"\\bAtomicU32\\b", imports):
+        additions.append("    use std::sync::atomic::AtomicU32;")
+    if not re.search(r"\\bMutex\\b", imports):
+        sync_line = next((line for line in import_lines if "use std::sync::{" in line), None)
+        if sync_line:
+            updated_sync = sync_line.replace("{", "{Mutex, ", 1)
+            engine = engine.replace(sync_line, updated_sync, 1)
+        else:
+            additions.append("    use std::sync::Mutex;")
+    if additions:
+        engine = engine[:hook_start] + engine[hook_start:].replace(
+            "mod hook {", "mod hook {\\n" + "\\n".join(additions), 1
+        )
     engine = replace_once(
         engine,
         """        fn CallNextHookEx(hook: isize, code: i32, w: usize, l: isize) -> isize;""",
