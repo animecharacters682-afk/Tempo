@@ -464,7 +464,7 @@ struct Saved {""",
         raise SystemExit(f"Expected two Discovery imported-state checks, found {gui.count(added_anchor)}.")
     gui = gui.replace(
         added_anchor,
-        "let added = m.id.is_some_and(|source| self.saved.macros.iter().any(|mine| mine.source_id == Some(source)));",
+        "let added = self.saved.macros.iter().any(|mine| mine.plays_like(m));",
     )
 
     # Guard the add path too, so repeated clicks cannot create duplicate local entries.
@@ -474,7 +474,7 @@ struct Saved {""",
         sound::download();""",
         """    fn add(&mut self, ctx: &egui::Context, m: Macro) {
         let source_id = m.id;
-        if source_id.is_some_and(|source| self.saved.macros.iter().any(|mine| mine.source_id == Some(source))) {
+        if self.saved.macros.iter().any(|mine| mine.plays_like(&m)) {
             return self.say(ctx, "Already Imported", false);
         }
         sound::download();""",
