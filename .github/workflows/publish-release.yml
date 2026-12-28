@@ -37,6 +37,11 @@ jobs:
               branch: "main",
               per_page: 100
             });
+            const mainRef = await github.rest.git.getRef({
+              owner, repo, ref: "heads/main"
+            });
+            const releaseTarget = mainRef.data.object.sha;
+
             const windowsCandidates = data.workflow_runs.filter(run =>
               run.event === "push" &&
               run.head_branch === "main" &&
@@ -81,10 +86,6 @@ jobs:
                 continue;
               }
 
-              const mainRef = await github.rest.git.getRef({
-                owner, repo, ref: "heads/main"
-              });
-              const releaseTarget = mainRef.data.object.sha;
               const comparison = await github.rest.repos.compareCommits({
                 owner, repo, base: windowsRun.head_sha, head: releaseTarget
               });
@@ -92,8 +93,9 @@ jobs:
                 file.filename.startsWith(".github/workflows/")
               );
               if (!["ahead", "identical"].includes(comparison.data.status) || !onlyWorkflowChanges) {
-                core.setFailed("Refusing to publish: main contains application changes not covered by the platform builds.");
-                return;
+                core.info("Skipping older platform build " + windowsRun.head_sha +
+                  "; main contains application changes not covered by that build.");
+                continue;
               }
 
               const macArtifact = hasUniversalMac
