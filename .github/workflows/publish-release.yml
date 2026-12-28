@@ -25,7 +25,7 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Verify matching successful platform builds
+      - name: Verify matching platform packages
         id: builds
         uses: actions/github-script@v7
         with:
@@ -37,120 +37,114 @@ jobs:
               branch: "main",
               per_page: 100
             });
-            const runs = data.workflow_runs.filter(run =>
+            const windowsCandidates = data.workflow_runs.filter(run =>
               run.event === "push" &&
               run.head_branch === "main" &&
+              run.name === "Build Tempo 1.10 for Windows" &&
               run.conclusion === "success"
             );
 
-            let sourceSha = null;
-            if (context.eventName === "workflow_run") {
-              sourceSha = context.payload.workflow_run.head_sha;
-            } else {
-              const windowsCandidates = runs.filter(run =>
-                run.name === "Build Tempo 1.10 for Windows"
+            for (const windowsRun of windowsCandidates) {
+              const macLinuxRun = data.workflow_runs.find(run =>
+                run.event === "push" &&
+                run.head_branch === "main" &&
+                run.name === "Build Tempo 1.10 for macOS and Linux" &&
+                run.head_sha === windowsRun.head_sha
               );
-              for (const candidate of windowsCandidates) {
-                const pairedMacLinux = runs.find(run =>
-                  run.name === "Build Tempo 1.10 for macOS and Linux" &&
-                  run.head_sha === candidate.head_sha
-                );
-                if (pairedMacLinux) {
-                  sourceSha = candidate.head_sha;
-                  break;
-                }
+              if (!macLinuxRun) continue;
+
+              const [windowsArtifacts, macLinuxArtifacts, macLinuxJobs] = await Promise.all([
+                github.rest.actions.listWorkflowRunArtifacts({
+                  owner, repo, run_id: windowsRun.id, per_page: 100
+                }),
+                github.rest.actions.listWorkflowRunArtifacts({
+                  owner, repo, run_id: macLinuxRun.id, per_page: 100
+                }),
+                github.rest.actions.listJobsForWorkflowRun({
+                  owner, repo, run_id: macLinuxRun.id, per_page: 100
+                })
+              ]);
+
+              const hasArtifact = (artifacts, name) =>
+                artifacts.data.artifacts.some(item => item.name === name && !item.expired);
+              const successfulJobs = macLinuxJobs.data.jobs.filter(job =>
+                job.status === "completed" && job.conclusion === "success"
+              );
+              const hasIntelBuild = successfulJobs.some(job => job.name === "Build macos-x86_64");
+              const hasLinuxBuild = successfulJobs.some(job => job.name === "Build linux-x86_64");
+              const hasWindows = hasArtifact(windowsArtifacts, "Tempo-1.10-Windows-x64");
+              const hasIntelMac = hasArtifact(macLinuxArtifacts, "Tempo-1.10-macos-x86_64");
+              const hasUniversalMac = hasArtifact(macLinuxArtifacts, "Tempo-1.10-macos-universal");
+              const hasLinux = hasArtifact(macLinuxArtifacts, "Tempo-1.10-linux-x86_64");
+
+              if (!hasWindows || !hasIntelBuild || !hasLinuxBuild || !hasIntelMac || !hasLinux) {
+                continue;
               }
-            }
 
-            if (!sourceSha) {
-              core.notice("No matching successful Windows and macOS/Linux builds are ready yet. The next completed platform workflow will retry publishing.");
-              core.setOutput("ready", "false");
+              const mainRef = await github.rest.git.getRef({
+                owner, repo, ref: "heads/main"
+              });
+              const releaseTarget = mainRef.data.object.sha;
+              const comparison = await github.rest.repos.compareCommits({
+                owner, repo, base: windowsRun.head_sha, head: releaseTarget
+              });
+              const onlyWorkflowChanges = (comparison.data.files || []).every(file =>
+                file.filename.startsWith(".github/workflows/")
+              );
+              if (!["ahead", "identical"].includes(comparison.data.status) || !onlyWorkflowChanges) {
+                core.setFailed("Refusing to publish: main contains application changes not covered by the platform builds.");
+                return;
+              }
+
+              const macArtifact = hasUniversalMac
+                ? "Tempo-1.10-macos-universal"
+                : "Tempo-1.10-macos-x86_64";
+              const macAsset = hasUniversalMac
+                ? "Tempo-macOS.dmg"
+                : "Tempo-macOS-Intel.dmg";
+
+              core.setOutput("ready", "true");
+              core.setOutput("windows_run_id", String(windowsRun.id));
+              core.setOutput("mac_linux_run_id", String(macLinuxRun.id));
+              core.setOutput("macos_artifact", macArtifact);
+              core.setOutput("macos_asset", macAsset);
+              core.setOutput("macos_mode", hasUniversalMac ? "universal" : "intel-only");
+              core.setOutput("target_sha", releaseTarget);
+              core.info("Verified Windows, Intel Mac, and Linux packages from " + windowsRun.head_sha);
+              if (!hasUniversalMac) {
+                core.notice("Publishing the verified Intel Mac package now. It is explicitly labeled Intel-only; the release will be upgraded when the universal Apple Silicon package is available.");
+              } else {
+                core.info("The universal Apple Silicon + Intel macOS package is ready.");
+              }
               return;
             }
 
-            const windowsRun = runs.find(run =>
-              run.name === "Build Tempo 1.10 for Windows" &&
-              run.head_sha === sourceSha
-            );
-            const macLinuxRun = runs.find(run =>
-              run.name === "Build Tempo 1.10 for macOS and Linux" &&
-              run.head_sha === sourceSha
-            );
+            core.notice("No matching Windows, Intel Mac, and Linux packages are ready yet.");
+            core.setOutput("ready", "false");
 
-            if (!windowsRun || !macLinuxRun) {
-              core.notice("The matching build for another platform is not complete yet. The next completed platform workflow will retry publishing.");
-              core.setOutput("ready", "false");
-              return;
-            }
-
-            const [windowsArtifacts, macLinuxArtifacts] = await Promise.all([
-              github.rest.actions.listWorkflowRunArtifacts({
-                owner, repo, run_id: windowsRun.id, per_page: 100
-              }),
-              github.rest.actions.listWorkflowRunArtifacts({
-                owner, repo, run_id: macLinuxRun.id, per_page: 100
-              })
-            ]);
-
-            const hasWindows = windowsArtifacts.data.artifacts.some(item =>
-              item.name === "Tempo-1.10-Windows-x64" && !item.expired
-            );
-            const requiredMacLinux = [
-              "Tempo-1.10-macos-universal",
-              "Tempo-1.10-linux-x86_64"
-            ];
-            const missing = requiredMacLinux.filter(name =>
-              !macLinuxArtifacts.data.artifacts.some(item =>
-                item.name === name && !item.expired
-              )
-            );
-
-            if (!hasWindows || missing.length) {
-              core.setFailed("Required platform packages are missing. Windows present: " + hasWindows + "; missing macOS/Linux packages: " + missing.join(", "));
-              return;
-            }
-
-            const mainRef = await github.rest.git.getRef({
-              owner, repo, ref: "heads/main"
-            });
-            const releaseTarget = mainRef.data.object.sha;
-            const comparison = await github.rest.repos.compareCommits({
-              owner, repo, base: sourceSha, head: releaseTarget
-            });
-            const onlyWorkflowChanges = (comparison.data.files || []).every(file =>
-              file.filename.startsWith(".github/workflows/")
-            );
-            if (!["ahead", "identical"].includes(comparison.data.status) || !onlyWorkflowChanges) {
-              core.setFailed("Refusing to publish: main contains application changes not covered by the platform builds.");
-              return;
-            }
-
-            core.setOutput("ready", "true");
-            core.setOutput("windows_run_id", String(windowsRun.id));
-            core.setOutput("mac_linux_run_id", String(macLinuxRun.id));
-            core.setOutput("target_sha", releaseTarget);
-            core.info("Verified Windows, macOS ARM, macOS Intel, and Linux packages from source " + sourceSha + ".");
-
-      - name: Download the three platform build packages
+      - name: Download the verified platform packages
         if: steps.builds.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           WINDOWS_RUN_ID: ${{ steps.builds.outputs.windows_run_id }}
           MAC_LINUX_RUN_ID: ${{ steps.builds.outputs.mac_linux_run_id }}
+          MACOS_ARTIFACT: ${{ steps.builds.outputs.macos_artifact }}
         run: |
           set -euo pipefail
           mkdir -p dist/windows dist/macos dist/linux dist/release
           gh run download "$WINDOWS_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.10-Windows-x64" --dir dist/windows
-          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.10-macos-universal" --dir dist/macos
+          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$MACOS_ARTIFACT" --dir dist/macos
           gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.10-linux-x86_64" --dir dist/linux
 
-      - name: Assemble exactly three native platform assets
+      - name: Assemble the three verified platform assets
         if: steps.builds.outputs.ready == 'true'
+        env:
+          MACOS_ASSET: ${{ steps.builds.outputs.macos_asset }}
         run: |
           set -euo pipefail
 
           mapfile -t WINDOWS_PACKAGES < <(find dist/windows -type f -name 'Tempo-1.10-Windows-x64.zip' | sort)
-          mapfile -t MACOS_DMGS < <(find dist/macos -type f -name 'Tempo-macOS.dmg' | sort)
+          mapfile -t MACOS_DMGS < <(find dist/macos -type f -name '*.dmg' | sort)
           mapfile -t LINUX_PACKAGES < <(find dist/linux -type f -name 'Tempo-1.10-linux-x86_64.tar.gz' | sort)
 
           test "${#WINDOWS_PACKAGES[@]}" -eq 1
@@ -163,7 +157,7 @@ jobs:
           cp dist/windows-unpacked/Tempo.exe dist/release/Tempo.exe
           file dist/release/Tempo.exe | grep -q 'PE32+ executable'
 
-          cp "${MACOS_DMGS[0]}" dist/release/Tempo-macOS.dmg
+          cp "${MACOS_DMGS[0]}" "dist/release/$MACOS_ASSET"
           cp "${LINUX_PACKAGES[0]}" dist/release/Tempo-Linux.tar.gz
 
           tar -tzf dist/release/Tempo-Linux.tar.gz > dist/linux-contents.txt
@@ -174,39 +168,72 @@ jobs:
           test "$(find dist/release -maxdepth 1 -type f | wc -l)" -eq 3
           ls -lh dist/release
 
-      - name: Prepare concise platform download instructions
+      - name: Prepare platform-specific release notes
         if: steps.builds.outputs.ready == 'true'
+        env:
+          MACOS_MODE: ${{ steps.builds.outputs.macos_mode }}
         run: |
-          cat > dist/release/RELEASE-NOTES.md <<'EOF'
+          if [ "$MACOS_MODE" = "universal" ]; then
+            cat > dist/release/RELEASE-NOTES.md <<'EOF'
           Choose the download for your platform:
 
           - Windows: Download Tempo.exe and run it directly. No ZIP or installer is needed.
-          - macOS: Open Tempo-macOS.dmg and move Tempo.app to Applications. The app supports Apple Silicon and Intel Macs.
+          - macOS: Open Tempo-macOS.dmg and move Tempo.app to Applications. This package includes Apple Silicon and Intel binaries.
           - Linux: Extract Tempo-Linux.tar.gz and run ./Tempo/Tempo.
 
           Tempo is a modified derivative and is distributed free for non-commercial use. Do not sell or commercially redistribute it. License and upstream attribution information is included in the macOS and Linux packages and in the repository source.
           EOF
+          else
+            cat > dist/release/RELEASE-NOTES.md <<'EOF'
+          Choose the download for your platform:
 
-      - name: Replace the public release with exactly three platform assets
+          - Windows: Download Tempo.exe and run it directly. No ZIP or installer is needed.
+          - macOS: Tempo-macOS-Intel.dmg is for Intel (x86_64) Macs only. The Apple Silicon universal package is still being built and will replace this download when verified.
+          - Linux: Extract Tempo-Linux.tar.gz and run ./Tempo/Tempo.
+
+          Tempo is a modified derivative and is distributed free for non-commercial use. Do not sell or commercially redistribute it. License and upstream attribution information is included in the macOS and Linux packages and in the repository source.
+          EOF
+          fi
+
+      - name: Publish or upgrade the Tempo 1.10 release
         if: steps.builds.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.builds.outputs.target_sha }}
+          MACOS_MODE: ${{ steps.builds.outputs.macos_mode }}
           TAG: v1.10.0
         run: |
           set -euo pipefail
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; leaving the published assets unchanged."
-            exit 0
+            echo "Release $TAG already exists; updating verified platform assets."
+            if [ "$MACOS_MODE" = "universal" ]; then
+              gh release upload "$TAG" dist/release/Tempo-macOS.dmg --repo "$GITHUB_REPOSITORY" --clobber
+              if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq 'Tempo-macOS-Intel.dmg'; then
+                gh release delete-asset "$TAG" Tempo-macOS-Intel.dmg --repo "$GITHUB_REPOSITORY"
+              fi
+            else
+              gh release upload "$TAG" dist/release/Tempo-macOS-Intel.dmg --repo "$GITHUB_REPOSITORY" --clobber
+            fi
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Tempo 1.10" --notes-file dist/release/RELEASE-NOTES.md
+          else
+            gh release create "$TAG" \
+              dist/release/Tempo.exe \
+              "dist/release/$( [ "$MACOS_MODE" = "universal" ] && echo Tempo-macOS.dmg || echo Tempo-macOS-Intel.dmg )" \
+              dist/release/Tempo-Linux.tar.gz \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$SOURCE_SHA" \
+              --title "Tempo 1.10" \
+              --notes-file dist/release/RELEASE-NOTES.md \
+              --latest
           fi
 
-          gh release create "$TAG" \
-            dist/release/Tempo.exe \
-            dist/release/Tempo-macOS.dmg \
-            dist/release/Tempo-Linux.tar.gz \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$SOURCE_SHA" \
-            --title "Tempo 1.10" \
-            --notes-file dist/release/RELEASE-NOTES.md \
-            --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > dist/release/published-assets.txt
+          cat dist/release/published-assets.txt
+          grep -Fxq 'Tempo.exe' dist/release/published-assets.txt
+          grep -Fxq 'Tempo-Linux.tar.gz' dist/release/published-assets.txt
+          if [ "$MACOS_MODE" = "universal" ]; then
+            grep -Fxq 'Tempo-macOS.dmg' dist/release/published-assets.txt
+          else
+            grep -Fxq 'Tempo-macOS-Intel.dmg' dist/release/published-assets.txt
+          fi
