@@ -720,7 +720,7 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
     write(changelog_path, json.dumps(history, indent=2, ensure_ascii=False) + "\n")
 
     checks = {
-        "stop-aware wait": "if !rest(Instant::now() + time, stop)",
+        "stop-aware wait": "if !rest(Instant::now() + *time, stop)",
         "stable Discovery source ID": "pub source_id: Option<u64>",
         "automatic backup": "fn automatic_backup(saved: &Saved)",
         "manual restore": "Restore Backup",
