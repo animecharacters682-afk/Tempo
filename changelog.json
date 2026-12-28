@@ -1,6 +1,16 @@
 {
   "versions": [
     {
+      "version": "1.10.1",
+      "date": "2026-12-28",
+      "changes": [
+        "Fixed Windows Mouse4 and Mouse5 remapping, including press and release state handling.",
+        "Moved Input Mapper to a dedicated Controls page.",
+        "Added click-to-capture fields: press the physical key or mouse button to set each mapping.",
+        "Kept the previous Tempo 1.10.0 release available."
+      ]
+    },
+    {
       "version": "1.10.0",
       "date": "2026-12-28",
       "changes": [
