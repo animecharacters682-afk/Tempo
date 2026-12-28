@@ -130,18 +130,18 @@ def main() -> None:
     hook_start = engine.find("mod hook {")
     if hook_start < 0:
         raise SystemExit("Could not find the Windows input hook module.")
-    hook_end = engine.find("\\n}", hook_start)
+    hook_end = engine.find("\n}", hook_start)
     if hook_end < 0:
         raise SystemExit("Could not find the end of the Windows input hook module.")
     hook = engine[hook_start:hook_end]
     import_lines = [line for line in hook.splitlines()[1:] if line.lstrip().startswith("use ")]
-    imports = "\\n".join(import_lines)
+    imports = "\n".join(import_lines)
     additions = []
-    if not re.search(r"\\bInput\\b", imports):
+    if not re.search(r"\bInput\b", imports):
         additions.append("    use super::Input;")
-    if not re.search(r"\\bAtomicU32\\b", imports):
+    if not re.search(r"\bAtomicU32\b", imports):
         additions.append("    use std::sync::atomic::AtomicU32;")
-    if not re.search(r"\\bMutex\\b", imports):
+    if not re.search(r"\bMutex\b", imports):
         sync_line = next((line for line in import_lines if "use std::sync::{" in line), None)
         if sync_line:
             updated_sync = sync_line.replace("{", "{Mutex, ", 1)
@@ -150,7 +150,7 @@ def main() -> None:
             additions.append("    use std::sync::Mutex;")
     if additions:
         engine = engine[:hook_start] + engine[hook_start:].replace(
-            "mod hook {", "mod hook {\\n" + "\\n".join(additions), 1
+            "mod hook {", "mod hook {\n" + "\n".join(additions), 1
         )
     engine = replace_once(
         engine,
