@@ -11,7 +11,7 @@ on:
       - "zyroflow-smart-enhancements.patch.gz.b64"
       - "macro-studio-live.patch.gz.b64"
       - "macro-studio-hotkeys.py.gz.b64"
-      - "sync-locales.ps1"
+      - "sync-locales.ps1"\n      - "sync-locales.py"\n      - "tempo-onboarding.py"
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-windows.yml"
       - ".github/workflows/build-macos-linux.yml"
@@ -321,7 +321,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Macro Studio hotkey patch failed." }
 
 
-      - name: Synchronize locale catalogs after adding recording hotkeys
+      - name: Apply the first-run Rivals settings onboarding\n        run: python tempo-onboarding.py workspace/ZyroFlow\n\n      - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
         env:
           TEMPO_BUILD_TARGET: x86_64-pc-windows-msvc
