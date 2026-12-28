@@ -746,7 +746,7 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
 """
     gui = replace_once(gui, helper_anchor, helpers + helper_anchor, "backup helper insertion")
 
-    // Put Input Mapper and detected-device controls on a dedicated Controls destination.
+    # Put Input Mapper and detected-device controls on a dedicated Controls destination.
     gui = replace_once(
         gui,
         """enum Page {
@@ -820,7 +820,7 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "Controls page route",
     )
 
-    // Reuse the existing global capture listener for the Input Mapper source and replacement fields.
+    # Reuse the existing global capture listener for the Input Mapper source and replacement fields.
     gui = replace_once(
         gui,
         """    RecordStart,
@@ -895,7 +895,7 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "Input Mapper capture result routing",
     )
 
-    // Move the mapper and detected devices out of Settings; leave Automatic Backup in Settings.
+    # Move the mapper and detected devices out of Settings; leave Automatic Backup in Settings.
     input_start = gui.find('        ui.add_space(14.0);\n        ui.heading("Input Mapper");')
     input_end_marker = "        self.hardware_panel(ui);"
     input_end = gui.find(input_end_marker, input_start)
