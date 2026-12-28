@@ -85,8 +85,33 @@ def main() -> None:
         handle.write(patch)
     try:
         relative_project = project.relative_to(ROOT).as_posix()
-        subprocess.run(["git", "apply", "--check", "--whitespace=nowarn", "--directory", relative_project, str(patch_path)], cwd=ROOT, check=True)
-        subprocess.run(["git", "apply", "--whitespace=nowarn", "--directory", relative_project, str(patch_path)], cwd=ROOT, check=True)
+        command = ["git", "apply", "--check", "--whitespace=nowarn", "--directory", relative_project, str(patch_path)]
+        normal_check = subprocess.run(command, cwd=ROOT, text=True, capture_output=True)
+        apply_args = ["git", "apply", "--whitespace=nowarn", "--directory", relative_project, str(patch_path)]
+        if normal_check.returncode != 0:
+            # The bundled patch's hunk length headers may be stale. --recount
+            # reconstructs those counts from the actual +/-/context lines.
+            recount_check = subprocess.run(
+                command[:2] + ["--recount"] + command[2:],
+                cwd=ROOT,
+                text=True,
+                capture_output=True,
+            )
+            if recount_check.returncode != 0:
+                lines = patch.decode("utf-8", errors="replace").splitlines()
+                diagnostic = "\\n".join(
+                    f"{index + 1}: {lines[index]}"
+                    for index in range(max(0, 84), min(len(lines), 98))
+                )
+                raise SystemExit(
+                    "Tempo 1.10 patch does not apply, even with corrected hunk counts. "
+                    f"Standard check: {normal_check.stderr.strip()} "
+                    f"Recount check: {recount_check.stderr.strip()} "
+                    f"Patch excerpt:\\n{diagnostic}"
+                )
+            apply_args.insert(2, "--recount")
+            print("Patch hunk counts were stale; validated the complete patch with git apply --recount.")
+        subprocess.run(apply_args, cwd=ROOT, check=True)
     finally:
         patch_path.unlink(missing_ok=True)
 
