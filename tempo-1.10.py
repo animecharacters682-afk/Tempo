@@ -9,8 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "1.10.0"
-DISPLAY = "1.10"
+VERSION = "1.10.1"
+DISPLAY = "1.10.1"
 ROOT = Path(__file__).resolve().parent
 
 
@@ -218,6 +218,11 @@ def main() -> None:
         (encoded != 0).then_some(encoded)
     }
 
+    /// The original input is swallowed while its replacement is sent, so GetAsyncKeyState cannot be trusted.
+    pub fn remapped_down(vk: usize) -> bool {
+        ACTIVE[vk & 0xFF].load(Relaxed) != 0
+    }
+
     /// Replaces the active map atomically from the hook's point of view.
     pub fn set_mappings(mappings: &[(Input, Input)]) {
         // Release any synthetic input before replacing the mapping table.
@@ -287,6 +292,15 @@ def main() -> None:
     }
 """,
         "Input Mapper atomic table and sender",
+    )
+    engine = replace_once(
+        engine,
+        """                let hooked_down = hook::DOWN[index].load(Relaxed);""",
+        """                let hooked_down = hook::DOWN[index].load(Relaxed);
+                if hooked_down && hook::remapped_down(index) {
+                    return true;
+                }""",
+        "preserve remapped physical input state",
     )
     engine = replace_once(
         engine,
