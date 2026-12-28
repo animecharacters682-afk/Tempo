@@ -1,10 +1,10 @@
-name: Publish Tempo 1.00 (Windows, macOS, Linux)
+name: Publish Tempo 1.01 (Windows, macOS, Linux)
 
 on:
   workflow_run:
     workflows:
-      - Build Tempo 1.00 for Windows
-      - Build Tempo for macOS and Linux
+      - Build Tempo 1.01 for Windows
+      - Build Tempo 1.01 for macOS and Linux
     types: [completed]
     branches: [main]
   push:
@@ -48,7 +48,7 @@ jobs:
               sourceSha = context.payload.workflow_run.head_sha;
             } else {
               const windowsCandidates = runs.filter(run =>
-                run.name === "Build Tempo 1.00 for Windows"
+                run.name === "Build Tempo 1.01 for Windows"
               );
               for (const candidate of windowsCandidates) {
                 const pairedMacLinux = runs.find(run =>
@@ -69,7 +69,7 @@ jobs:
             }
 
             const windowsRun = runs.find(run =>
-              run.name === "Build Tempo 1.00 for Windows" &&
+              run.name === "Build Tempo 1.01 for Windows" &&
               run.head_sha === sourceSha
             );
             const macLinuxRun = runs.find(run =>
@@ -93,11 +93,11 @@ jobs:
             ]);
 
             const hasWindows = windowsArtifacts.data.artifacts.some(item =>
-              item.name === "Tempo-1.00-Windows-x64" && !item.expired
+              item.name === "Tempo-1.01-Windows-x64" && !item.expired
             );
             const requiredMacLinux = [
-              "Tempo-1.00-macos-universal",
-              "Tempo-1.00-linux-x86_64"
+              "Tempo-1.01-macos-universal",
+              "Tempo-1.01-linux-x86_64"
             ];
             const missing = requiredMacLinux.filter(name =>
               !macLinuxArtifacts.data.artifacts.some(item =>
@@ -140,18 +140,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/windows dist/macos dist/linux dist/release
-          gh run download "$WINDOWS_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-Windows-x64" --dir dist/windows
-          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-macos-universal" --dir dist/macos
-          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.00-linux-x86_64" --dir dist/linux
+          gh run download "$WINDOWS_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.01-Windows-x64" --dir dist/windows
+          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.01-macos-universal" --dir dist/macos
+          gh run download "$MAC_LINUX_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Tempo-1.01-linux-x86_64" --dir dist/linux
 
       - name: Assemble exactly three native platform assets
         if: steps.builds.outputs.ready == 'true'
         run: |
           set -euo pipefail
 
-          mapfile -t WINDOWS_PACKAGES < <(find dist/windows -type f -name 'Tempo-1.00-Windows-x64.zip' | sort)
+          mapfile -t WINDOWS_PACKAGES < <(find dist/windows -type f -name 'Tempo-1.01-Windows-x64.zip' | sort)
           mapfile -t MACOS_DMGS < <(find dist/macos -type f -name 'Tempo-macOS.dmg' | sort)
-          mapfile -t LINUX_PACKAGES < <(find dist/linux -type f -name 'Tempo-1.00-linux-x86_64.tar.gz' | sort)
+          mapfile -t LINUX_PACKAGES < <(find dist/linux -type f -name 'Tempo-1.01-linux-x86_64.tar.gz' | sort)
 
           test "${#WINDOWS_PACKAGES[@]}" -eq 1
           test "${#MACOS_DMGS[@]}" -eq 1
@@ -192,14 +192,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.builds.outputs.target_sha }}
-          TAG: v1.0.0
+          TAG: v1.0.1
         run: |
           set -euo pipefail
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
-          else
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
+            echo "Release $TAG already exists; leaving the published assets unchanged."
+            exit 0
           fi
 
           gh release create "$TAG" \
@@ -208,6 +207,6 @@ jobs:
             dist/release/Tempo-Linux.tar.gz \
             --repo "$GITHUB_REPOSITORY" \
             --target "$SOURCE_SHA" \
-            --title "Tempo 1.00" \
+            --title "Tempo 1.01" \
             --notes-file dist/release/RELEASE-NOTES.md \
             --latest

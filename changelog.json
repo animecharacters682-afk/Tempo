@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "1.0.1",
+      "date": "2026-12-28",
+      "changes": [
+        "Added configurable Start, Pause/Resume and Stop hotkeys to Macro Studio recording.",
+        "Saved recording hotkey preferences with F6, F7 and F8 defaults.",
+        "Excluded recording hotkey presses and paused time from recorded macro playback."
+      ]
+    },
+    {
       "version": "1.0.0",
       "date": "2026-12-23",
       "changes": [

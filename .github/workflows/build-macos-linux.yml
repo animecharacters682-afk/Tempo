@@ -1,4 +1,4 @@
-name: Build Tempo for macOS and Linux
+name: Build Tempo 1.01 for macOS and Linux
 
 on:
   workflow_dispatch:
@@ -56,19 +56,19 @@ jobs:
             target: aarch64-apple-darwin
             platform: macos-arm64
             kind: macos
-            asset: Tempo-1.00-macos-arm64.dmg
+            asset: Tempo-1.01-macos-arm64.dmg
             arch: arm64
           - os: macos-26-intel
             target: x86_64-apple-darwin
             platform: macos-x86_64
             kind: macos
-            asset: Tempo-1.00-macos-x86_64.dmg
+            asset: Tempo-1.01-macos-x86_64.dmg
             arch: x86_64
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             platform: linux-x86_64
             kind: linux
-            asset: Tempo-1.00-linux-x86_64.tar.gz
+            asset: Tempo-1.01-linux-x86_64.tar.gz
             arch: x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
@@ -187,22 +187,22 @@ jobs:
           restore-keys: |
             ${{ matrix.platform }}-cargo-${{ runner.os }}-
 
-      - name: Fix release tests and configure Tempo 1.00
+      - name: Fix release tests and configure Tempo 1.01
         shell: pwsh
         run: |
           ./fix-existing-tests.ps1 -ProjectPath workspace/ZyroFlow
           $tokens = $null
           $parseErrors = $null
           [System.Management.Automation.Language.Parser]::ParseFile(
-            (Resolve-Path "./release-1.00.ps1"),
+            (Resolve-Path "./release-1.01.ps1"),
             [ref]$tokens,
             [ref]$parseErrors
           ) | Out-Null
           if ($parseErrors.Count -gt 0) {
             $parseErrors | Format-List *
-            throw "release-1.00.ps1 contains PowerShell syntax errors."
+            throw "release-1.01.ps1 contains PowerShell syntax errors."
           }
-          ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow
+          ./release-1.01.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Apply approved Tempo feature updates
         shell: pwsh
@@ -406,8 +406,8 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -q '^version = "1.0.0"$' workspace/ZyroFlow/Cargo.toml
-          echo "Building Tempo 1.00 for ${{ matrix.platform }}"
+          grep -q '^version = "1.0.1"$' workspace/ZyroFlow/Cargo.toml
+          echo "Building Tempo 1.01 for ${{ matrix.platform }}"
 
       - name: Build Tempo
         working-directory: workspace/ZyroFlow
@@ -431,12 +431,12 @@ jobs:
         working-directory: workspace/ZyroFlow
         run: |
           ./target/${{ matrix.target }}/release/zyroflow --version | tee version.txt
-          grep -q "tempo 1.0.0" version.txt
+          grep -q "tempo 1.0.1" version.txt
 
       - name: Package macOS application
         if: matrix.kind == 'macos'
         env:
-          VERSION: "1.0.0"
+          VERSION: "1.0.1"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
@@ -482,7 +482,7 @@ jobs:
           cat workspace/ZyroFlow/assets/fonts/OFL.txt >> dist/image/THIRD-PARTY-NOTICES.txt
           cp workspace/ZyroFlow/README.md dist/image/UPSTREAM-README.txt
           cat > dist/image/READ-ME-FIRST.txt <<'EOF'
-          Tempo 1.00 — macOS
+          Tempo 1.01 — macOS
 
           Move Tempo.app to Applications. The first launch may require you to
           approve the app in macOS privacy settings. Grant Accessibility and
@@ -503,7 +503,7 @@ jobs:
       - name: Package Linux application
         if: matrix.kind == 'linux'
         env:
-          VERSION: "1.0.0"
+          VERSION: "1.0.1"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
@@ -514,7 +514,7 @@ jobs:
           cp THIRD-PARTY-NOTICES.md dist/Tempo/THIRD-PARTY-NOTICES.txt
           cat workspace/ZyroFlow/assets/fonts/OFL.txt >> dist/Tempo/THIRD-PARTY-NOTICES.txt
           cat > dist/Tempo/READ-ME-FIRST.txt <<'EOF'
-          Tempo 1.00 — Linux x86_64
+          Tempo 1.01 — Linux x86_64
 
           Extract the archive and run ./Tempo.
           Global keyboard and mouse triggers currently require an X11 desktop session.
@@ -536,7 +536,7 @@ jobs:
       - name: Upload platform build
         uses: actions/upload-artifact@v4
         with:
-          name: Tempo-1.00-${{ matrix.platform }}
+          name: Tempo-1.01-${{ matrix.platform }}
           path: dist/${{ matrix.asset }}
           if-no-files-found: error
           retention-days: 14
@@ -550,13 +550,13 @@ jobs:
       - name: Download Apple Silicon app package
         uses: actions/download-artifact@v4
         with:
-          name: Tempo-1.00-macos-arm64
+          name: Tempo-1.01-macos-arm64
           path: dist/arm64
 
       - name: Download Intel app package
         uses: actions/download-artifact@v4
         with:
-          name: Tempo-1.00-macos-x86_64
+          name: Tempo-1.01-macos-x86_64
           path: dist/x86_64
 
       - name: Create one universal macOS DMG
@@ -596,13 +596,13 @@ jobs:
           lipo -info dist/image/Tempo.app/Contents/MacOS/tempo
 
           mkdir -p dist/release
-          hdiutil create -volname "Tempo 1.00" -srcfolder dist/image -ov -format UDZO dist/release/Tempo-macOS.dmg
+          hdiutil create -volname "Tempo 1.01" -srcfolder dist/image -ov -format UDZO dist/release/Tempo-macOS.dmg
           hdiutil verify dist/release/Tempo-macOS.dmg
 
       - name: Upload universal macOS release package
         uses: actions/upload-artifact@v4
         with:
-          name: Tempo-1.00-macos-universal
+          name: Tempo-1.01-macos-universal
           path: dist/release/Tempo-macOS.dmg
           if-no-files-found: error
           retention-days: 14
