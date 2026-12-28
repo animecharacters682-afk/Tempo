@@ -1,4 +1,4 @@
-name: Build Tempo 1.01 for Windows
+name: Build Tempo 1.10 for Windows
 
 on:
   workflow_dispatch:
@@ -14,6 +14,8 @@ on:
       - "sync-locales.ps1"
       - "sync-locales.py"
       - "tempo-onboarding.py"
+      - "tempo-1.10.py"
+      - "tempo-1.10.patch.gz.b64"
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-windows.yml"
       - ".github/workflows/build-macos-linux.yml"
@@ -57,7 +59,7 @@ permissions:
 
 concurrency:
   group: zyroflow-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 
 jobs:
@@ -192,7 +194,7 @@ jobs:
             throw "release-1.00.ps1 contains PowerShell syntax errors."
           }
 
-      - name: Configure Tempo 1.01 release metadata
+      - name: Configure Tempo 1.10 release metadata
         shell: pwsh
         run: ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow
 
@@ -326,6 +328,9 @@ jobs:
       - name: Apply the first-run Rivals settings onboarding
         run: python tempo-onboarding.py workspace/ZyroFlow
 
+      - name: Apply Tempo 1.10 features and release metadata
+        run: python tempo-1.10.py workspace/ZyroFlow
+
       - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
         env:
@@ -369,21 +374,21 @@ jobs:
         working-directory: workspace/ZyroFlow
         run: |
           $match = Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"$'
-          if (!$match -or $match.Matches[0].Groups[1].Value -ne "1.0.1") {
-            throw "Expected release version 1.0.1 in Cargo.toml."
+          if (!$match -or $match.Matches[0].Groups[1].Value -ne "1.10.0") {
+            throw "Expected release version 1.10.0 in Cargo.toml."
           }
-          Write-Host "Building Tempo 1.01 (semantic version 1.0.1)"
+          Write-Host "Building Tempo 1.10 (semantic version 1.10.0)"
 
       - name: Archive patched desktop source
         shell: pwsh
         run: |
-          Compress-Archive -Path "workspace/ZyroFlow/*" -DestinationPath "Tempo-1.01-Source-Review.zip" -Force
+          Compress-Archive -Path "workspace/ZyroFlow/*" -DestinationPath "Tempo-1.10-Source-Review.zip" -Force
 
       - name: Upload temporary source review
         uses: actions/upload-artifact@v4
         with:
-          name: Tempo-1.01-Source-Review
-          path: Tempo-1.01-Source-Review.zip
+          name: Tempo-1.10-Source-Review
+          path: Tempo-1.10-Source-Review.zip
           retention-days: 1
 
       - name: Build Tempo
@@ -393,6 +398,7 @@ jobs:
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
+          ZYROFLOW_DISCORD_APP_ID: ${{ vars.TEMPO_DISCORD_APP_ID }}
         run: cargo build --release --target x86_64-pc-windows-msvc
 
       - name: Run automated tests
@@ -402,6 +408,7 @@ jobs:
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
+          ZYROFLOW_DISCORD_APP_ID: ${{ vars.TEMPO_DISCORD_APP_ID }}
         run: cargo test --release --target x86_64-pc-windows-msvc
 
       - name: Verify command-line version
@@ -412,11 +419,11 @@ jobs:
           if (!(Test-Path $binary)) { throw "The release executable is missing." }
           $versionOutput = (& $binary --version 2>&1 | Out-String).Trim()
           Write-Host "Version response: $versionOutput"
-          if ($versionOutput -ne "tempo 1.0.1") {
-            throw "Expected the release executable to report tempo 1.0.1, but received: $versionOutput"
+          if ($versionOutput -ne "tempo 1.10.0") {
+            throw "Expected the release executable to report tempo 1.10.0, but received: $versionOutput"
           }
 
-      - name: Package Tempo 1.01 portable Windows app
+      - name: Package Tempo 1.10 portable Windows app
         if: success()
         shell: pwsh
         run: |
@@ -432,7 +439,7 @@ jobs:
           Copy-Item "workspace/ZyroFlow/LICENSE" "dist/LICENSE.txt"
           Copy-Item "workspace/ZyroFlow/README.md" "dist/SOURCE-AND-UPSTREAM-NOTICES.txt"
           @'
-          Tempo 1.01 — Windows release candidate
+          Tempo 1.10 — Windows release candidate
 
           This is a portable Windows build, not an installer.
           Windows may display a SmartScreen warning for an unsigned app.
@@ -444,13 +451,13 @@ jobs:
 
           This is a modified derivative. Keep third-party notices with the source. The supplied upstream README includes a no-sale restriction; do not sell or commercially distribute this derivative without written permission from the upstream author.
           '@ | Set-Content -Encoding UTF8 "dist/READ-ME-FIRST.txt"
-          Compress-Archive -Path "dist/Tempo.exe", "dist/READ-ME-FIRST.txt", "dist/THIRD-PARTY-NOTICES.txt", "dist/LICENSE.txt", "dist/SOURCE-AND-UPSTREAM-NOTICES.txt" -DestinationPath "dist/Tempo-1.01-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/Tempo.exe", "dist/READ-ME-FIRST.txt", "dist/THIRD-PARTY-NOTICES.txt", "dist/LICENSE.txt", "dist/SOURCE-AND-UPSTREAM-NOTICES.txt" -DestinationPath "dist/Tempo-1.10-Windows-x64.zip" -Force
 
-      - name: Upload Tempo 1.01 Windows release candidate
+      - name: Upload Tempo 1.10 Windows release candidate
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Tempo-1.01-Windows-x64
-          path: dist/Tempo-1.01-Windows-x64.zip
+          name: Tempo-1.10-Windows-x64
+          path: dist/Tempo-1.10-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
