@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "1.10.0",
+      "date": "2026-12-28",
+      "changes": [
+        "Fixed macro playback cancellation so a released trigger cannot run the next step after a wait.",
+        "Added stable Discovery import tracking and duplicate protection for matching macro steps and timings.",
+        "Kept .tempo and legacy .lore macro imports compatible.",
+        "Removed the Discovery statistics hero while retaining its heading and subtitle.",
+        "Added local automatic backups with manual backup and restore controls.",
+        "Added Windows Input Mapper remaps that suppress original inputs and mirror press and release while Roblox is focused.",
+        "Expanded Discord Rich Presence with supported foreground game details."
+      ]
+    },
+    {
       "version": "1.0.1",
       "date": "2026-12-28",
       "changes": [
