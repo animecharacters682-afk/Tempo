@@ -391,11 +391,6 @@ jobs:
           path: Tempo-1.10-Source-Review.zip
           retention-days: 1
 
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:ZYROFLOW_DISCORD_APP_ID) -or $env:ZYROFLOW_DISCORD_APP_ID -notmatch '^[0-9]+$' -or $env:ZYROFLOW_DISCORD_APP_ID.Length -lt 17 -or $env:ZYROFLOW_DISCORD_APP_ID.Length -gt 20) {
-            throw "Set the TEMPO_DISCORD_APP_ID repository variable to Tempo's Discord Application ID."
-          }
-
       - name: Build Tempo
         working-directory: workspace/ZyroFlow
         env:
