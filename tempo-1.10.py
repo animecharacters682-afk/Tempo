@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Apply the reviewed Tempo 1.10 source patch and set its release metadata."""
+from __future__ import annotations
+
+import base64
+import gzip
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+VERSION = "1.10.0"
+DISPLAY = "1.10"
+ROOT = Path(__file__).resolve().parent
+
+
+def read(path: Path) -> str:
+    if not path.is_file():
+        raise SystemExit(f"Required Tempo 1.10 file is missing: {path}")
+    return path.read_text(encoding="utf-8")
+
+
+def write(path: Path, content: str) -> None:
+    path.write_text(content, encoding="utf-8", newline="\n")
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: tempo-1.10.py <extracted Tempo project directory>")
+    project = Path(sys.argv[1]).resolve()
+    if not (project / "Cargo.toml").is_file() or not (project / "src/gui.rs").is_file():
+        raise SystemExit(f"Not a Tempo source project: {project}")
+
+    # The Windows build pack has CRLF in these Rust files while the Unix source pack has LF.
+    # Normalize both before applying the same reviewed patch on every platform.
+    for relative in ("src/engine.rs", "src/macros.rs"):
+        path = project / relative
+        content = path.read_bytes()
+        if b"\r\n" in content:
+            path.write_bytes(content.replace(b"\r\n", b"\n"))
+
+    encoded = read(ROOT / "tempo-1.10.patch.gz.b64").strip()
+    patch = gzip.decompress(base64.b64decode(encoded, validate=True))
+    with tempfile.NamedTemporaryFile(prefix="tempo-110-", suffix=".patch", delete=False) as handle:
+        patch_path = Path(handle.name)
+        handle.write(patch)
+    try:
+        relative_project = str(project.relative_to(ROOT))
+        subprocess.run(["git", "apply", "--check", "--whitespace=nowarn", "--directory", relative_project, str(patch_path)], cwd=ROOT, check=True)
+        subprocess.run(["git", "apply", "--whitespace=nowarn", "--directory", relative_project, str(patch_path)], cwd=ROOT, check=True)
+    finally:
+        patch_path.unlink(missing_ok=True)
+
+    manifest_path = project / "Cargo.toml"
+    manifest = read(manifest_path)
+    updated = re.sub(r'(?m)^version\s*=\s*"[^"]+"\s*$', f'version = "{VERSION}"', manifest, count=1)
+    if updated == manifest:
+        raise SystemExit("Could not set the Tempo package version in Cargo.toml")
+    write(manifest_path, updated)
+
+    lock_path = project / "Cargo.lock"
+    if lock_path.exists():
+        lock = read(lock_path)
+        updated = re.sub(
+            r'(?ms)(\[\[package\]\]\nname = "zyroflow"\nversion = )"[^"]+"',
+            rf'\g<1>"{VERSION}"',
+            lock,
+            count=1,
+        )
+        if updated == lock:
+            raise SystemExit("Could not update the Tempo package entry in Cargo.lock")
+        write(lock_path, updated)
+
+    changelog_source_path = project / "src/changelog.rs"
+    changelog_source = read(changelog_source_path)
+    updated = re.sub(r'(?m)^pub const DISPLAY: &str = "[^"]+";$', f'pub const DISPLAY: &str = "{DISPLAY}";', changelog_source, count=1)
+    if updated == changelog_source:
+        raise SystemExit("Could not set the Tempo display version")
+    write(changelog_source_path, updated)
+
+    changelog_path = project / "changelog.json"
+    history = json.loads(read(changelog_path))
+    previous = [item for item in history.get("versions", []) if item.get("version") != VERSION]
+    release = {
+        "version": VERSION,
+        "date": "2026-12-28",
+        "changes": [
+            "Fixed macro playback cancellation so a released trigger cannot run the next step after a wait.",
+            "Added stable Discovery import tracking and duplicate protection for matching macro steps and timings.",
+            "Kept .tempo and legacy .lore macro imports compatible.",
+            "Removed the Discovery statistics hero while retaining its heading and subtitle.",
+            "Added local automatic backups with manual backup and restore controls.",
+            "Added Windows Input Mapper remaps that suppress original inputs and mirror press and release while Roblox is focused.",
+            "Expanded Discord Rich Presence with supported foreground game details.",
+        ],
+    }
+    history["versions"] = [release] + previous
+    write(changelog_path, json.dumps(history, indent=2, ensure_ascii=False) + "\n")
+
+    # Fail early if any core 1.10 feature did not land in the extracted source.
+    checks = {
+        "stable Discovery source ID": "pub source_id: Option<u64>",
+        "automatic backup": "fn automatic_backup(saved: &Saved)",
+        "manual restore": "fn restore_backup(&mut self, ctx: &egui::Context)",
+        "Input Mapper": "Input Mapper",
+        "stop-aware wait": "if !rest(Instant::now() + time, stop)",
+        "game-aware Discord activity": "pub fn active_game(&self) -> Option<String>",
+    }
+    combined = read(project / "src/macros.rs") + read(project / "src/gui.rs") + read(project / "src/engine.rs") + read(project / "src/discord.rs")
+    missing = [label for label, fragment in checks.items() if fragment not in combined]
+    if missing:
+        raise SystemExit("Tempo 1.10 source verification failed: " + ", ".join(missing))
+
+    print(f"Configured Tempo {DISPLAY} (semantic version {VERSION}) and applied the reviewed 1.10 feature patch.")
+
+
+if __name__ == "__main__":
+    main()
