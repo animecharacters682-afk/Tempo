@@ -323,7 +323,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Macro Studio hotkey patch failed." }
 
 
-      - name: Apply the first-run Rivals settings onboarding\n        run: python tempo-onboarding.py workspace/ZyroFlow\n\n      - name: Synchronize locale catalogs after adding recording hotkeys
+      - name: Apply the first-run Rivals settings onboarding
+        run: python tempo-onboarding.py workspace/ZyroFlow
+
+      - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
         env:
           TEMPO_BUILD_TARGET: x86_64-pc-windows-msvc
