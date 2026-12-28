@@ -1,4 +1,4 @@
-name: Build Tempo 1.01 for macOS and Linux
+name: Build Tempo 1.10 for macOS and Linux
 
 on:
   workflow_dispatch:
@@ -14,6 +14,8 @@ on:
       - "sync-locales.ps1"
       - "sync-locales.py"
       - "tempo-onboarding.py"
+      - "tempo-1.10.py"
+      - "tempo-1.10.patch.gz.b64"
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-macos-linux.yml"
       - ".github/workflows/build-windows.yml"
@@ -45,7 +47,7 @@ permissions:
 
 concurrency:
   group: zyroflow-multiplatform-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 
 jobs:
@@ -59,19 +61,19 @@ jobs:
             target: aarch64-apple-darwin
             platform: macos-arm64
             kind: macos
-            asset: Tempo-1.01-macos-arm64.dmg
+            asset: Tempo-1.10-macos-arm64.dmg
             arch: arm64
           - os: macos-26-intel
             target: x86_64-apple-darwin
             platform: macos-x86_64
             kind: macos
-            asset: Tempo-1.01-macos-x86_64.dmg
+            asset: Tempo-1.10-macos-x86_64.dmg
             arch: x86_64
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             platform: linux-x86_64
             kind: linux
-            asset: Tempo-1.01-linux-x86_64.tar.gz
+            asset: Tempo-1.10-linux-x86_64.tar.gz
             arch: x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
@@ -190,7 +192,7 @@ jobs:
           restore-keys: |
             ${{ matrix.platform }}-cargo-${{ runner.os }}-
 
-      - name: Fix release tests and configure Tempo 1.01
+      - name: Fix release tests and configure Tempo 1.10
         shell: pwsh
         run: |
           ./fix-existing-tests.ps1 -ProjectPath workspace/ZyroFlow
@@ -379,6 +381,9 @@ jobs:
       - name: Apply the first-run Rivals settings onboarding
         run: python3 tempo-onboarding.py workspace/ZyroFlow
 
+      - name: Apply Tempo 1.10 features and release metadata
+        run: python3 tempo-1.10.py workspace/ZyroFlow
+
       - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
         env:
@@ -419,8 +424,8 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -q '^version = "1.0.1"$' workspace/ZyroFlow/Cargo.toml
-          echo "Building Tempo 1.01 for ${{ matrix.platform }}"
+          grep -q '^version = "1.10.0"$' workspace/ZyroFlow/Cargo.toml
+          echo "Building Tempo 1.10 for ${{ matrix.platform }}"
 
       - name: Build Tempo
         working-directory: workspace/ZyroFlow
@@ -429,6 +434,7 @@ jobs:
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
+          ZYROFLOW_DISCORD_APP_ID: ${{ vars.TEMPO_DISCORD_APP_ID }}
         run: cargo build --release --target "${{ matrix.target }}"
 
       - name: Run automated tests
@@ -438,18 +444,19 @@ jobs:
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
+          ZYROFLOW_DISCORD_APP_ID: ${{ vars.TEMPO_DISCORD_APP_ID }}
         run: cargo test --release --target "${{ matrix.target }}"
 
       - name: Verify executable version
         working-directory: workspace/ZyroFlow
         run: |
           ./target/${{ matrix.target }}/release/zyroflow --version | tee version.txt
-          grep -q "tempo 1.0.1" version.txt
+          grep -q "tempo 1.10.0" version.txt
 
       - name: Package macOS application
         if: matrix.kind == 'macos'
         env:
-          VERSION: "1.0.1"
+          VERSION: "1.10.0"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
@@ -495,7 +502,7 @@ jobs:
           cat workspace/ZyroFlow/assets/fonts/OFL.txt >> dist/image/THIRD-PARTY-NOTICES.txt
           cp workspace/ZyroFlow/README.md dist/image/UPSTREAM-README.txt
           cat > dist/image/READ-ME-FIRST.txt <<'EOF'
-          Tempo 1.01 — macOS
+          Tempo 1.10 — macOS
 
           Move Tempo.app to Applications. The first launch may require you to
           approve the app in macOS privacy settings. Grant Accessibility and
@@ -516,7 +523,7 @@ jobs:
       - name: Package Linux application
         if: matrix.kind == 'linux'
         env:
-          VERSION: "1.0.1"
+          VERSION: "1.10.0"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
@@ -527,7 +534,7 @@ jobs:
           cp THIRD-PARTY-NOTICES.md dist/Tempo/THIRD-PARTY-NOTICES.txt
           cat workspace/ZyroFlow/assets/fonts/OFL.txt >> dist/Tempo/THIRD-PARTY-NOTICES.txt
           cat > dist/Tempo/READ-ME-FIRST.txt <<'EOF'
-          Tempo 1.01 — Linux x86_64
+          Tempo 1.10 — Linux x86_64
 
           Extract the archive and run ./Tempo.
           Global keyboard and mouse triggers currently require an X11 desktop session.
@@ -549,7 +556,7 @@ jobs:
       - name: Upload platform build
         uses: actions/upload-artifact@v4
         with:
-          name: Tempo-1.01-${{ matrix.platform }}
+          name: Tempo-1.10-${{ matrix.platform }}
           path: dist/${{ matrix.asset }}
           if-no-files-found: error
           retention-days: 14
@@ -563,13 +570,13 @@ jobs:
       - name: Download Apple Silicon app package
         uses: actions/download-artifact@v4
         with:
-          name: Tempo-1.01-macos-arm64
+          name: Tempo-1.10-macos-arm64
           path: dist/arm64
 
       - name: Download Intel app package
         uses: actions/download-artifact@v4
         with:
-          name: Tempo-1.01-macos-x86_64
+          name: Tempo-1.10-macos-x86_64
           path: dist/x86_64
 
       - name: Create one universal macOS DMG
@@ -609,13 +616,13 @@ jobs:
           lipo -info dist/image/Tempo.app/Contents/MacOS/tempo
 
           mkdir -p dist/release
-          hdiutil create -volname "Tempo 1.01" -srcfolder dist/image -ov -format UDZO dist/release/Tempo-macOS.dmg
+          hdiutil create -volname "Tempo 1.10" -srcfolder dist/image -ov -format UDZO dist/release/Tempo-macOS.dmg
           hdiutil verify dist/release/Tempo-macOS.dmg
 
       - name: Upload universal macOS release package
         uses: actions/upload-artifact@v4
         with:
-          name: Tempo-1.01-macos-universal
+          name: Tempo-1.10-macos-universal
           path: dist/release/Tempo-macOS.dmg
           if-no-files-found: error
           retention-days: 14
