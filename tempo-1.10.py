@@ -327,6 +327,67 @@ def main() -> None:
     gui_path = project / "src/gui.rs"
     gui = read(gui_path)
 
+    gui = replace_once(
+        gui,
+        """#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Saved {""",
+        """#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct InputMapping {
+    from: String,
+    to: String,
+    enabled: bool,
+}
+
+impl Default for InputMapping {
+    fn default() -> Self {
+        Self { from: "A".into(), to: "D".into(), enabled: false }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Saved {""",
+        "Input Mapper settings type",
+    )
+    gui = replace_once(
+        gui,
+        """    #[serde(default)]
+    recording_hotkeys: RecordingHotkeys,
+}""",
+        """    #[serde(default)]
+    recording_hotkeys: RecordingHotkeys,
+    /// Optional Windows-only physical input remaps, applied only while Roblox is foregrounded.
+    #[serde(default)]
+    input_mappings: Vec<InputMapping>,
+}""",
+        "Saved Input Mapper field",
+    )
+    gui = replace_once(
+        gui,
+        """            recording_hotkeys: RecordingHotkeys::default(),
+        }""",
+        """            recording_hotkeys: RecordingHotkeys::default(),
+            input_mappings: Vec::new(),
+        }""",
+        "default Input Mapper settings",
+    )
+    gui = replace_once(
+        gui,
+        """        self.engine.set_on(self.saved.on);
+        self.engine.set_chat(self.saved.chat);""",
+        """        self.engine.set_on(self.saved.on);
+        self.engine.set_chat(self.saved.chat);
+        let input_mappings: Vec<(Input, Input)> = self.saved.input_mappings.iter()
+            .filter(|mapping| mapping.enabled)
+            .filter_map(|mapping| Some((Input::named(&mapping.from)?, Input::named(&mapping.to)?)))
+            .filter(|pair| pair.0 != pair.1)
+            .collect();
+        self.engine.set_input_mappings(&input_mappings);""",
+        "Input Mapper engine synchronization",
+    )
+
     # Replace the metrics-heavy hero with the same requested heading and subtitle only.
     start = gui.find("    fn market(&mut self, ui: &mut Ui) {")
     end = gui.find("    fn market_content(&mut self, ui: &mut Ui) {", start)
@@ -428,6 +489,55 @@ def main() -> None:
                     Err(why) => self.say(ui.ctx(), format!("Could not restore backup: {why}"), true),
                 }
             }
+        }
+        ui.add_space(14.0);
+        ui.heading("Input Mapper");
+        ui.label(RichText::new("Remap a keyboard key or mouse button. The original is suppressed and the replacement mirrors press and release only while Roblox is the foreground app.").color(MUTED));
+        if cfg!(windows) {
+            let mut mapping_changed = false;
+            let mut remove_mapping = None;
+            for (index, mapping) in self.saved.input_mappings.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    mapping_changed |= ui.checkbox(&mut mapping.enabled, "On").changed();
+                    let old_from = mapping.from.clone();
+                    egui::ComboBox::from_id_salt(("tempo-input-map-from", index))
+                        .width(120.0)
+                        .selected_text(&mapping.from)
+                        .show_ui(ui, |ui| {
+                            for input in Input::every() {
+                                ui.selectable_value(&mut mapping.from, input.name().to_owned(), input.name());
+                            }
+                        });
+                    mapping_changed |= old_from != mapping.from;
+                    ui.label("→");
+                    let old_to = mapping.to.clone();
+                    egui::ComboBox::from_id_salt(("tempo-input-map-to", index))
+                        .width(120.0)
+                        .selected_text(&mapping.to)
+                        .show_ui(ui, |ui| {
+                            for input in Input::every() {
+                                ui.selectable_value(&mut mapping.to, input.name().to_owned(), input.name());
+                            }
+                        });
+                    mapping_changed |= old_to != mapping.to;
+                    if button(ui, None, "Remove", Kind::Quiet).clicked() {
+                        remove_mapping = Some(index);
+                    }
+                });
+            }
+            if let Some(index) = remove_mapping {
+                self.saved.input_mappings.remove(index);
+                mapping_changed = true;
+            }
+            if button(ui, None, "Add Mapping", Kind::Quiet).clicked() {
+                self.saved.input_mappings.push(InputMapping::default());
+                mapping_changed = true;
+            }
+            if mapping_changed {
+                self.sync();
+            }
+        } else {
+            ui.label(RichText::new("Input Mapper is Windows-only. Your saved mappings are kept on this device and are not applied on macOS or Linux.").color(MUTED));
         }
         self.hardware_panel(ui);""",
         "backup controls",
@@ -553,6 +663,7 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
             "Kept exact ordered step and timing comparisons for duplicate macro checks.",
             "Removed the Discovery statistics hero while keeping its requested heading and subtitle.",
             "Added rolling local backups and manual restore; API login tokens are excluded.",
+            "Added Windows Input Mapper remaps that suppress original input and mirror press/release only while Roblox is focused.",
             "Kept .tempo and legacy .lore macro imports compatible.",
         ],
     }
@@ -564,6 +675,7 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "stable Discovery source ID": "pub source_id: Option<u64>",
         "automatic backup": "fn automatic_backup(saved: &Saved)",
         "manual restore": "Restore Backup",
+        "Input Mapper": "input_mappings: Vec<InputMapping>",
         "Already Imported state": "Already Imported",
     }
     combined = read(project / "src/macros.rs") + read(project / "src/gui.rs") + read(project / "src/engine.rs")
