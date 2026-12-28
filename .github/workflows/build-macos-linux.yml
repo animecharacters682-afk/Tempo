@@ -427,12 +427,6 @@ jobs:
           grep -q '^version = "1.10.0"$' workspace/ZyroFlow/Cargo.toml
           echo "Building Tempo 1.10 for ${{ matrix.platform }}"
 
-        run: |
-          if [[ ! "$ZYROFLOW_DISCORD_APP_ID" =~ ^[0-9]{17,20}$ ]]; then
-            echo "Set the TEMPO_DISCORD_APP_ID repository variable to Tempo's Discord Application ID." >&2
-            exit 1
-          fi
-
       - name: Build Tempo
         working-directory: workspace/ZyroFlow
         env:
