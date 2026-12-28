@@ -376,6 +376,8 @@ jobs:
 
       - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
+        env:
+          TEMPO_BUILD_TARGET: ${{ matrix.target }}
         run: ./sync-locales.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Prepare UI source audit
