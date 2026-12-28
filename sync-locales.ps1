@@ -93,12 +93,34 @@ foreach ($localeFile in $localeFiles) {
         }
     }
 
+    # These three retired multiline/long-form entries were present in the
+    # Indonesian catalog even though the Rust translator export omitted them.
+    # Remove them explicitly as a regression guard, then assert below.
+    $knownRetiredTexts = @(
+        "IF YOU PAID FOR THIS SOFTWARE OR RECEIVED IT AS PART OF A BUNDLE FOLLOWING PAYMENT,`nYOU HAVE BEEN SCAMMED AND SHOULD DEMAND YOUR MONEY BACK IMMEDIATELY."
+        "The most keys it presses a second. It holds back a macro that is faster than the game can follow, and paces one that repeats with no waits of its own."
+        "Recording, {count} presses and releases so far. Play it in Rivals or here, then press Stop or Esc. Clicks of the left and right mouse buttons are left out."
+    )
+    foreach ($retiredText in $knownRetiredTexts) {
+        if ($catalog.Contains($retiredText)) {
+            [void]$catalog.Remove($retiredText)
+            $removed++
+            $changed = $true
+        }
+    }
+
     # Add missing UI strings using the source-language text as a valid fallback.
     foreach ($key in $sourceTextKeys) {
         if (!$catalog.Contains($key)) {
             $catalog[$key] = $key
             $added++
             $changed = $true
+        }
+    }
+
+    foreach ($retiredText in $knownRetiredTexts) {
+        if ($catalog.Contains($retiredText)) {
+            throw "Retired locale text remains in $($localeFile.Name): $retiredText"
         }
     }
 
