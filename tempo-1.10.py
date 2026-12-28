@@ -206,6 +206,8 @@ def main() -> None:
         """    static HEARD: AtomicBool = AtomicBool::new(false);
     /// Encoded replacement input by physical Windows virtual-key code; zero means pass through.
     static MAPPINGS: [AtomicU32; 256] = [const { AtomicU32::new(0) }; 256];
+    /// Active replacement for a physical key/button. This guarantees key-up even after focus changes.
+    static ACTIVE: [AtomicU32; 256] = [const { AtomicU32::new(0) }; 256];
     static ROBLOX_FRONT: OnceLock<Mutex<super::front::Front>> = OnceLock::new();
 
     fn roblox_is_front() -> bool {
@@ -220,6 +222,13 @@ def main() -> None:
 
     /// Replaces the active map atomically from the hook's point of view.
     pub fn set_mappings(mappings: &[(Input, Input)]) {
+        // Release any synthetic input before replacing the mapping table.
+        for active in &ACTIVE {
+            let target = active.swap(0, Relaxed);
+            if target != 0 {
+                send_mapped(target, false);
+            }
+        }
         for entry in &MAPPINGS {
             entry.store(0, Relaxed);
         }
@@ -293,9 +302,18 @@ def main() -> None:
             let source = event.vk as usize & 0xFF;
             let down = event.flags & 0x80 == 0;
             DOWN[source].store(down, Relaxed);
-            if roblox_is_front() && let Some(replacement) = mapping(source) {
-                send_mapped(replacement, down);
-                return 1;
+            if down {
+                if roblox_is_front() && let Some(replacement) = mapping(source) {
+                    ACTIVE[source].store(replacement, Relaxed);
+                    send_mapped(replacement, true);
+                    return 1;
+                }
+            } else {
+                let active = ACTIVE[source].swap(0, Relaxed);
+                if active != 0 {
+                    send_mapped(active, false);
+                    return 1;
+                }
             }
         }
         unsafe { CallNextHookEx(0, code, w, l) }""",
@@ -314,9 +332,18 @@ def main() -> None:
         {
             let pressed = w == down;
             DOWN[vk].store(pressed, Relaxed);
-            if roblox_is_front() && let Some(replacement) = mapping(vk) {
-                send_mapped(replacement, pressed);
-                return 1;
+            if pressed {
+                if roblox_is_front() && let Some(replacement) = mapping(vk) {
+                    ACTIVE[vk].store(replacement, Relaxed);
+                    send_mapped(replacement, true);
+                    return 1;
+                }
+            } else {
+                let active = ACTIVE[vk].swap(0, Relaxed);
+                if active != 0 {
+                    send_mapped(active, false);
+                    return 1;
+                }
             }
         }
         unsafe { CallNextHookEx(0, code, w, l) }""",
