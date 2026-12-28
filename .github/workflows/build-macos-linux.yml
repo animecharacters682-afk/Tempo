@@ -427,9 +427,6 @@ jobs:
           grep -q '^version = "1.10.0"$' workspace/ZyroFlow/Cargo.toml
           echo "Building Tempo 1.10 for ${{ matrix.platform }}"
 
-      - name: Verify Tempo Discord application ID
-        env:
-          ZYROFLOW_DISCORD_APP_ID: ${{ vars.TEMPO_DISCORD_APP_ID }}
         run: |
           if [[ ! "$ZYROFLOW_DISCORD_APP_ID" =~ ^[0-9]{17,20}$ ]]; then
             echo "Set the TEMPO_DISCORD_APP_ID repository variable to Tempo's Discord Application ID." >&2
@@ -443,7 +440,6 @@ jobs:
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
-          ZYROFLOW_DISCORD_APP_ID: ${{ vars.TEMPO_DISCORD_APP_ID }}
         run: cargo build --release --target "${{ matrix.target }}"
 
       - name: Run automated tests
@@ -453,7 +449,6 @@ jobs:
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
-          ZYROFLOW_DISCORD_APP_ID: ${{ vars.TEMPO_DISCORD_APP_ID }}
         run: cargo test --release --target "${{ matrix.target }}"
 
       - name: Verify executable version
