@@ -1008,6 +1008,8 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "version": VERSION,
         "date": "2026-12-28",
         "changes": [
+            "Fixed Mouse4/Mouse5 remapping and preserved swallowed physical button state until release.",
+            "Moved Input Mapper to a dedicated Controls page with click-to-capture key and mouse fields.",
             "Fixed macro playback cancellation so stopping during a wait cannot continue into the next step.",
             "Added stable Discovery import tracking and an Already Imported state.",
             "Kept exact ordered step and timing comparisons for duplicate macro checks.",
@@ -1026,6 +1028,10 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "automatic backup": "fn automatic_backup(saved: &Saved)",
         "manual restore": "Restore Backup",
         "Input Mapper": "input_mappings: Vec<InputMapping>",
+        "Controls page": "Page::Controls => self.controls(ui)",
+        "click-to-capture fields": "Press a key or mouse button…",
+        "explicit XBUTTON decoder": "fn mouse_button(message: usize, data: u32)",
+        "remapped input state": "hook::remapped_down(index)",
         "Already Imported state": "Already Imported",
     }
     combined = read(project / "src/macros.rs") + read(project / "src/gui.rs") + read(project / "src/engine.rs")
