@@ -329,6 +329,25 @@ jobs:
       - name: Apply the first-run Rivals settings onboarding
         run: python tempo-onboarding.py workspace/ZyroFlow
 
+      - name: Snapshot pre-1.10 source for repair diagnostics
+        shell: pwsh
+        run: |
+          $paths = @(
+            "workspace/ZyroFlow/src",
+            "workspace/ZyroFlow/Cargo.toml",
+            "workspace/ZyroFlow/Cargo.lock",
+            "workspace/ZyroFlow/changelog.json",
+            "workspace/ZyroFlow/assets/lang/en.json"
+          ) | Where-Object { Test-Path $_ }
+          Compress-Archive -Path $paths -DestinationPath "$env:RUNNER_TEMP/tempo-1.10-baseline.zip" -Force
+
+      - name: Upload pre-1.10 source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tempo-1.10-PrePatch-Baseline
+          path: ${{ runner.temp }}/tempo-1.10-baseline.zip
+          retention-days: 1
+
       - name: Apply Tempo 1.10 features and release metadata
         run: python tempo-1.10.py workspace/ZyroFlow
 
