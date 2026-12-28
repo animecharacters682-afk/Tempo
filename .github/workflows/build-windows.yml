@@ -3,11 +3,14 @@ name: Build Tempo 1.00 for Windows
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - "ZyroFlow-Windows-Test-Build-Pack*.zip"
       - "ZyroFlow-Feature-Updates.zip"
       - "zyroflow-smart-enhancements.patch.gz.b64"
       - "macro-studio-live.patch.gz.b64"
+      - "macro-studio-hotkeys.py.gz.b64"
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-windows.yml"
       - ".github/workflows/build-macos-linux.yml"
@@ -297,6 +300,24 @@ jobs:
       - name: Apply final Tempo theme, font, About navigation and updates
         shell: pwsh
         run: ./final-tempo-ui.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply configurable Macro Studio recording hotkeys
+        shell: pwsh
+        run: |
+          $encoded = [IO.File]::ReadAllText("macro-studio-hotkeys.py.gz.b64").Trim()
+          $compressed = [Convert]::FromBase64String($encoded)
+          $input = [IO.MemoryStream]::new($compressed)
+          $gzip = [IO.Compression.GzipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+          $output = [IO.MemoryStream]::new()
+          $gzip.CopyTo($output)
+          $gzip.Dispose()
+          $input.Dispose()
+          $patcher = Join-Path $env:RUNNER_TEMP "macro-studio-hotkeys.py"
+          [IO.File]::WriteAllBytes($patcher, $output.ToArray())
+          $output.Dispose()
+          python -m py_compile $patcher
+          python $patcher workspace/ZyroFlow
+          if ($LASTEXITCODE -ne 0) { throw "Macro Studio hotkey patch failed." }
 
       - name: Prepare UI source audit
         shell: pwsh

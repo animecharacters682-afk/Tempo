@@ -3,11 +3,14 @@ name: Build Tempo for macOS and Linux
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - "ZyroFlow-Windows-Test-Build-Pack*.zip"
       - "ZyroFlow-Feature-Updates.zip"
       - "zyroflow-smart-enhancements.patch.gz.b64"
       - "macro-studio-live.patch.gz.b64"
+      - "macro-studio-hotkeys.py.gz.b64"
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-macos-linux.yml"
       - ".github/workflows/build-windows.yml"
@@ -355,6 +358,19 @@ jobs:
       - name: Apply final Tempo theme, font, About navigation and updates
         shell: pwsh
         run: ./final-tempo-ui.ps1 -ProjectPath workspace/ZyroFlow
+
+      - name: Apply configurable Macro Studio recording hotkeys
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64
+          import gzip
+          from pathlib import Path
+          encoded = Path("macro-studio-hotkeys.py.gz.b64").read_text().strip()
+          Path("/tmp/macro-studio-hotkeys.py").write_bytes(gzip.decompress(base64.b64decode(encoded)))
+          PY
+          python3 -m py_compile /tmp/macro-studio-hotkeys.py
+          python3 /tmp/macro-studio-hotkeys.py workspace/ZyroFlow
 
       - name: Prepare UI source audit
         shell: pwsh
