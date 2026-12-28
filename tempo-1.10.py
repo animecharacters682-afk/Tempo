@@ -26,6 +26,10 @@ def write(path: Path, content: str) -> None:
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
     count = source.count(old)
+    if count == 0 and source.count(new) == 1:
+        # A previous build-pack step may already have installed this exact
+        # change. Treat that as complete rather than failing or duplicating it.
+        return source
     if count != 1:
         raise SystemExit(f"Expected one {label} anchor, found {count}; refusing an unsafe partial edit.")
     return source.replace(old, new, 1)
