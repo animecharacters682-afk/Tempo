@@ -55,7 +55,8 @@ if (!(Test-Path $exportPath)) {
 }
 
 try {
-    $sourceTexts = @(Get-Content -LiteralPath $exportPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsArray)
+    $exportJson = [System.IO.File]::ReadAllText($exportPath, [System.Text.Encoding]::UTF8)
+$sourceTexts = @(ConvertFrom-Json -InputObject $exportJson)
 } finally {
     Remove-Item -LiteralPath $exportPath -Force -ErrorAction SilentlyContinue
 }
