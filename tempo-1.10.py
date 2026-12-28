@@ -895,6 +895,25 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "Input Mapper capture result routing",
     )
 
+    # Add visible capture prompts for the new Input Mapper targets.
+    gui = replace_once(
+        gui,
+        """            Some(Target::RecordStop) => Some(tr!("Press the key or mouse button to stop recording.").to_owned()),
+            None => None,""",
+        """            Some(Target::RecordStop) => Some(tr!("Press the key or mouse button to stop recording.").to_owned()),
+            Some(Target::InputMapFrom(_)) => Some("Press the physical source key or mouse button.".to_owned()),
+            Some(Target::InputMapTo(_)) => Some("Press the replacement key or mouse button.".to_owned()),
+            None => None,""",
+        "Input Mapper capture prompts",
+    )
+
+    # Treat Input Mapper capture like every other pending binding when the user navigates away.
+    cancel_capture = "Target::Draft | Target::Switch | Target::RecordStart | Target::RecordPause | Target::RecordStop"
+    cancel_capture_with_mapper = cancel_capture + " | Target::InputMapFrom(_) | Target::InputMapTo(_)"
+    if gui.count(cancel_capture) != 3:
+        raise SystemExit(f"Expected three pending-capture cancellation guards, found {gui.count(cancel_capture)}.")
+    gui = gui.replace(cancel_capture, cancel_capture_with_mapper)
+
     # Move the mapper and detected devices out of Settings; leave Automatic Backup in Settings.
     input_start = gui.find('        ui.add_space(14.0);\n        ui.heading("Input Mapper");')
     input_end_marker = "        self.hardware_panel(ui);"
@@ -1032,6 +1051,9 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "click-to-capture fields": "Press a key or mouse button…",
         "explicit XBUTTON decoder": "fn mouse_button(message: usize, data: u32)",
         "remapped input state": "hook::remapped_down(index)",
+        "Input Mapper capture prompts": "Press the physical source key or mouse button.",
+        "Input Mapper replacement prompts": "Press the replacement key or mouse button.",
+        "Input Mapper cancellation": "Target::InputMapFrom(_) | Target::InputMapTo(_)",
         "Already Imported state": "Already Imported",
     }
     combined = read(project / "src/macros.rs") + read(project / "src/gui.rs") + read(project / "src/engine.rs")
