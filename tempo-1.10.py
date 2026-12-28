@@ -47,7 +47,7 @@ def main() -> None:
         patch_path = Path(handle.name)
         handle.write(patch)
     try:
-        relative_project = str(project.relative_to(ROOT))
+        relative_project = project.relative_to(ROOT).as_posix()
         subprocess.run(["git", "apply", "--check", "--whitespace=nowarn", "--directory", relative_project, str(patch_path)], cwd=ROOT, check=True)
         subprocess.run(["git", "apply", "--whitespace=nowarn", "--directory", relative_project, str(patch_path)], cwd=ROOT, check=True)
     finally:
