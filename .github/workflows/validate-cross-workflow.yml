@@ -1,8 +1,10 @@
-name: Validate ZyroFlow workflow syntax
+name: Validate Tempo build workflow syntax
 
 on:
+  workflow_dispatch:
   push:
     paths:
+      - ".github/workflows/build-windows.yml"
       - ".github/workflows/build-macos-linux.yml"
       - ".github/workflows/validate-cross-workflow.yml"
 
@@ -19,17 +21,23 @@ jobs:
       - name: Install YAML parser
         run: python -m pip install --quiet pyyaml
 
-      - name: Parse cross-platform workflow
+      - name: Parse all platform build workflows
         run: |
           python - <<'PY'
           from pathlib import Path
           import yaml
-          path = Path(".github/workflows/build-macos-linux.yml")
-          try:
-              data = yaml.safe_load(path.read_text(encoding="utf-8"))
-              print("Parsed workflow YAML successfully.")
-              print("Top-level keys:", list(data.keys()))
-          except yaml.YAMLError as exc:
-              print(exc)
-              raise SystemExit(1)
+          paths = [
+              Path(".github/workflows/build-windows.yml"),
+              Path(".github/workflows/build-macos-linux.yml"),
+              Path(".github/workflows/publish-release.yml"),
+          ]
+          for path in paths:
+              try:
+                  data = yaml.safe_load(path.read_text(encoding="utf-8"))
+                  if not isinstance(data, dict) or "jobs" not in data:
+                      raise ValueError("workflow must contain a jobs mapping")
+                  print(f"Parsed {path} successfully.")
+              except Exception as exc:
+                  print(f"{path}: {exc}")
+                  raise SystemExit(1)
           PY
