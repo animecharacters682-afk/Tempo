@@ -102,6 +102,202 @@ def main() -> None:
                 }""",
         "stop-aware macro wait",
     )
+    engine = replace_once(
+        engine,
+        """    pub fn held_inputs(&self) -> Vec<Input> {
+        self.shared.held_inputs.lock().unwrap().clone()
+    }""",
+        """    pub fn held_inputs(&self) -> Vec<Input> {
+        self.shared.held_inputs.lock().unwrap().clone()
+    }
+
+    /// Installs Windows-only input remaps. Other platforms retain the saved settings without applying them.
+    pub fn set_input_mappings(&self, mappings: &[(Input, Input)]) {
+        #[cfg(windows)]
+        hook::set_mappings(mappings);
+        #[cfg(not(windows))]
+        let _ = mappings;
+    }""",
+        "engine Input Mapper setter",
+    )
+
+    engine = replace_once(engine, "mod hook {\\n    use std::sync::atomic", "mod hook {\\n    use super::Input;\\n    use std::sync::atomic", "Input Mapper hook import")
+    engine = replace_once(
+        engine,
+        "    use std::sync::{OnceLock, mpsc};",
+        "    use std::sync::{Mutex, OnceLock, mpsc};",
+        "Input Mapper foreground synchronization",
+    )
+    engine = replace_once(
+        engine,
+        """        fn CallNextHookEx(hook: isize, code: i32, w: usize, l: isize) -> isize;""",
+        """        fn CallNextHookEx(hook: isize, code: i32, w: usize, l: isize) -> isize;
+        fn SendInput(count: u32, inputs: *const NativeInput, size: i32) -> u32;""",
+        "SendInput declaration",
+    )
+    engine = replace_once(
+        engine,
+        """    type Proc = unsafe extern "system" fn(i32, usize, isize) -> isize;""",
+        """    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct KeyboardInput {
+        vk: u16,
+        scan: u16,
+        flags: u32,
+        time: u32,
+        extra: usize,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct MouseInput {
+        dx: i32,
+        dy: i32,
+        data: u32,
+        flags: u32,
+        time: u32,
+        extra: usize,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    union InputData {
+        keyboard: KeyboardInput,
+        mouse: MouseInput,
+    }
+
+    #[repr(C)]
+    struct NativeInput {
+        kind: u32,
+        data: InputData,
+    }
+
+    type Proc = unsafe extern "system" fn(i32, usize, isize) -> isize;""",
+        "native remap input structures",
+    )
+    engine = replace_once(
+        engine,
+        """    static HEARD: AtomicBool = AtomicBool::new(false);
+""",
+        """    static HEARD: AtomicBool = AtomicBool::new(false);
+    /// Encoded replacement input by physical Windows virtual-key code; zero means pass through.
+    static MAPPINGS: [AtomicU32; 256] = [const { AtomicU32::new(0) }; 256];
+    static ROBLOX_FRONT: OnceLock<Mutex<super::front::Front>> = OnceLock::new();
+
+    fn roblox_is_front() -> bool {
+        let front = ROBLOX_FRONT.get_or_init(|| Mutex::new(super::front::Front::default()));
+        front.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).roblox()
+    }
+
+    fn mapping(vk: usize) -> Option<u32> {
+        let encoded = MAPPINGS[vk & 0xFF].load(Relaxed);
+        (encoded != 0).then_some(encoded)
+    }
+
+    /// Replaces the active map atomically from the hook's point of view.
+    pub fn set_mappings(mappings: &[(Input, Input)]) {
+        for entry in &MAPPINGS {
+            entry.store(0, Relaxed);
+        }
+        for (from, to) in mappings {
+            let source = from.vk() as usize & 0xFF;
+            let target = match to {
+                Input::Key(_) => to.vk() as u32 + 1,
+                Input::Mouse(index) => 0x101 + *index as u32,
+            };
+            if source != 0 && target != 0 {
+                MAPPINGS[source].store(target, Relaxed);
+            }
+        }
+    }
+
+    /// Sends the replacement press/release with Tempo's marker, preventing recursive remapping.
+    fn send_mapped(encoded: u32, down: bool) {
+        let input = if encoded >= 0x101 {
+            let index = (encoded - 0x101) as usize;
+            let (data, down_flag, up_flag) = match index {
+                0 => (0, 0x0002, 0x0004),
+                1 => (0, 0x0008, 0x0010),
+                2 => (0, 0x0020, 0x0040),
+                3 => (1, 0x0080, 0x0100),
+                4 => (2, 0x0080, 0x0100),
+                _ => return,
+            };
+            NativeInput {
+                kind: 0,
+                data: InputData {
+                    mouse: MouseInput {
+                        dx: 0,
+                        dy: 0,
+                        data,
+                        flags: if down { down_flag } else { up_flag },
+                        time: 0,
+                        extra: OURS,
+                    },
+                },
+            }
+        } else {
+            let vk = (encoded - 1) as u16;
+            let extended = matches!(vk, 0xA3 | 0xA5 | 0x5B | 0x5C | 0x21..=0x28 | 0x2D..=0x2E);
+            NativeInput {
+                kind: 1,
+                data: InputData {
+                    keyboard: KeyboardInput {
+                        vk,
+                        scan: 0,
+                        flags: (if down { 0 } else { 0x0002 }) | if extended { 0x0001 } else { 0 },
+                        time: 0,
+                        extra: OURS,
+                    },
+                },
+            }
+        };
+        unsafe { SendInput(1, &input, size_of::<NativeInput>() as i32); }
+    }
+""",
+        "Input Mapper atomic table and sender",
+    )
+    engine = replace_once(
+        engine,
+        """        if let Some(event) = event.filter(|e| e.extra != OURS) {
+            // Bit 7 of the flags is set when the key is going up.
+            DOWN[event.vk as usize & 0xFF].store(event.flags & 0x80 == 0, Relaxed);
+        }
+        unsafe { CallNextHookEx(0, code, w, l) }""",
+        """        if let Some(event) = event.filter(|e| e.extra != OURS) {
+            // Keep the physical trigger state, even when its original event is remapped for Roblox.
+            let source = event.vk as usize & 0xFF;
+            let down = event.flags & 0x80 == 0;
+            DOWN[source].store(down, Relaxed);
+            if roblox_is_front() && let Some(replacement) = mapping(source) {
+                send_mapped(replacement, down);
+                return 1;
+            }
+        }
+        unsafe { CallNextHookEx(0, code, w, l) }""",
+        "keyboard remap interception",
+    )
+    engine = replace_once(
+        engine,
+        """        if let Some((down, _, vk)) = button
+            && event.extra != OURS
+        {
+            DOWN[vk].store(w == down, Relaxed);
+        }
+        unsafe { CallNextHookEx(0, code, w, l) }""",
+        """        if let Some((down, _, vk)) = button
+            && event.extra != OURS
+        {
+            let pressed = w == down;
+            DOWN[vk].store(pressed, Relaxed);
+            if roblox_is_front() && let Some(replacement) = mapping(vk) {
+                send_mapped(replacement, pressed);
+                return 1;
+            }
+        }
+        unsafe { CallNextHookEx(0, code, w, l) }""",
+        "mouse remap interception",
+    )
     write(engine_path, engine)
 
     # Discovery imports keep the provider's stable ID in local state; shared exports still omit it.
