@@ -11,6 +11,7 @@ on:
       - "zyroflow-smart-enhancements.patch.gz.b64"
       - "macro-studio-live.patch.gz.b64"
       - "macro-studio-hotkeys.py.gz.b64"
+      - "sync-locales.ps1"
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-macos-linux.yml"
       - ".github/workflows/build-windows.yml"
@@ -371,6 +372,11 @@ jobs:
           PY
           python3 -m py_compile /tmp/macro-studio-hotkeys.py
           python3 /tmp/macro-studio-hotkeys.py workspace/ZyroFlow
+
+
+      - name: Synchronize locale catalogs after adding recording hotkeys
+        shell: pwsh
+        run: ./sync-locales.ps1 -ProjectPath workspace/ZyroFlow
 
       - name: Prepare UI source audit
         shell: pwsh
