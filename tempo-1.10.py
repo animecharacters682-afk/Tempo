@@ -92,7 +92,7 @@ def main() -> None:
     engine = read(engine_path)
     engine = replace_once(
         engine,
-        """                Act::Wait(time) => {
+        """                &Act::Wait(time) => {
                     rest(Instant::now() + time, stop);
                 }""",
         """                Act::Wait(time) => {
