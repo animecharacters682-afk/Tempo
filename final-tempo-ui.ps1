@@ -293,6 +293,47 @@ $newPanel = @'
 $gui = $gui.Substring(0, $panelStart) + $newPanel + $gui.Substring($panelEnd)
 Write-Utf8 $guiPath $gui
 
+# Keep the GitHub release check visible throughout the app. The check runs at startup;
+# a newer version is linked for manual download, never forced or auto-installed.
+$gui = Read-Utf8 $guiPath
+$githubState = @'
+        let update = status.update_for(VERSION);
+        let github_update = self.available_update.as_ref();
+'@
+$gui = Replace-Once $gui '        let update = status.update_for(VERSION);' $githubState "GitHub update banner state"
+$gui = Replace-Once $gui '        if !status.macros_disabled && announcement.is_none() && update.is_none() {' '        if !status.macros_disabled && announcement.is_none() && update.is_none() && github_update.is_none() {' "GitHub update banner visibility"
+$oldUpdateBlock = @'
+            if let Some(version) = update {
+                if api::RELEASES.is_empty() {
+                    ui.label(tr!("Update {version} is available; the release page is not configured yet.", version));
+                } else {
+                    ui.hyperlink_to(tr!("Update to Tempo {version}", version), format!("{}/tag/v{version}", api::RELEASES));
+                }
+            }
+'@
+$newUpdateBlock = @'
+            if let Some(available) = github_update {
+                let url = available.url();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("A new version of Tempo (v{}) is available.", available.version));
+                    if !url.is_empty() {
+                        ui.hyperlink_to("Download the new version of Tempo", url);
+                    }
+                });
+            } else if let Some(version) = update {
+                if api::RELEASES.is_empty() {
+                    ui.label(format!("A new version of Tempo (v{version}) is available."));
+                } else {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(format!("A new version of Tempo (v{version}) is available."));
+                        ui.hyperlink_to("Download the new version of Tempo", format!("{}/tag/v{version}", api::RELEASES));
+                    });
+                }
+            }
+'@
+$gui = Replace-Once $gui $oldUpdateBlock $newUpdateBlock "app-wide download link"
+Write-Utf8 $guiPath $gui
+
 # Verify the rendered taskbar, not the unused legacy sidebar.
 if (!$gui.Contains('.id_salt("tempo-left-taskbar-scroll")') -or
     !$gui.Contains('ScrollBarVisibility::AlwaysVisible') -or
@@ -311,6 +352,7 @@ $about = Replace-Once $about 'ui.label(RichText::new("Windows desktop").color(MU
 $about = Replace-Once $about 'ui.heading("Keep Tempo up to date");' 'ui.heading("Version and updates");' "About update heading"
 $about = Replace-Once $about 'ui.label(RichText::new("Check for the latest improvements and fixes.").color(MUTED));' 'ui.label(RichText::new("Check GitHub for the latest stable Tempo release.").color(MUTED));' "About update description"
 $about = Replace-Once $about 'button(ui, Some(Icon::Repeat), "Check now", Kind::Primary)' 'button(ui, Some(Icon::Repeat), tr!("Check for updates"), Kind::Primary)' "About update button"
+$about = Replace-Once $about 'ui.hyperlink_to("View update and release notes", url);' 'ui.hyperlink_to("Download the new version of Tempo", url);' "About download link"
 $latestChangesAnchor = '                if let Some((current, earlier)) = self.changelog.split_first() {'
 $latestChangesReplacement = '                ui.add_space(8.0);' + [Environment]::NewLine +
     '                ui.label(RichText::new("This checks the public GitHub release. If a newer version exists, open its release page to download it; installation is manual.").small().color(MUTED));' + [Environment]::NewLine +
@@ -346,6 +388,14 @@ if (!$gui.Contains("self.sidebar_item(ui, width, Page::About") -or
     !$about.Contains('tr!("Check for updates")') -or
     !$about.Contains("self.check_update(ui.ctx(), true);")) {
     throw "Final Tempo navigation or About/update verification failed."
+}
+if (!$gui.Contains('let github_update = self.available_update.as_ref();') -or
+    !$gui.Contains('Download the new version of Tempo') -or
+    !$gui.Contains('A new version of Tempo (v')) {
+    throw "App-wide manual update prompt verification failed."
+}
+if (!$about.Contains('ui.hyperlink_to("Download the new version of Tempo", url);')) {
+    throw "About page download link verification failed."
 }
 if (!$widgets.Contains('"tempo-inter"') -or !$widgets.Contains('include_bytes!("../assets/fonts/Inter.ttf")')) {
     throw "Inter was not registered as the proportional UI font."
