@@ -375,10 +375,10 @@ jobs:
         working-directory: workspace/ZyroFlow
         run: |
           $match = Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"$'
-          if (!$match -or $match.Matches[0].Groups[1].Value -ne "1.10.1") {
-            throw "Expected release version 1.10.1 in Cargo.toml."
+          if (!$match -or $match.Matches[0].Groups[1].Value -ne "1.10.2") {
+            throw "Expected release version 1.10.2 in Cargo.toml."
           }
-          Write-Host "Building Tempo 1.10 (semantic version 1.10.1)"
+          Write-Host "Building Tempo 1.10 (semantic version 1.10.2)"
 
       - name: Archive patched desktop source
         shell: pwsh
@@ -418,8 +418,8 @@ jobs:
           if (!(Test-Path $binary)) { throw "The release executable is missing." }
           $versionOutput = (& $binary --version 2>&1 | Out-String).Trim()
           Write-Host "Version response: $versionOutput"
-          if ($versionOutput -ne "tempo 1.10.1") {
-            throw "Expected the release executable to report tempo 1.10.1, but received: $versionOutput"
+          if ($versionOutput -ne "tempo 1.10.2") {
+            throw "Expected the release executable to report tempo 1.10.2, but received: $versionOutput"
           }
 
       - name: Package Tempo 1.10 portable Windows app
