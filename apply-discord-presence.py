@@ -264,6 +264,44 @@ mod tests {
             assert_eq!(stopped, resumed, "pressing the Toggle trigger again must stop the resumed run");
         }
 
+        #[test]
+        fn a_hold_macro_restarts_after_its_trigger_is_released_and_pressed_again() {
+            use crate::engine::Engine;
+            use crate::macros::{Macro, Mode, Step};
+            let _turn = TURN.lock();
+            let settle = || std::thread::sleep(std::time::Duration::from_millis(100));
+            let side = |message| unsafe {
+                pointer(0, message, &Pointer { x: 0, y: 0, data: 1 << 16, flags: 0, time: 0, extra: 0 } as *const Pointer as isize)
+            };
+            let engine = Engine::start();
+            engine.set_macros(vec![Macro {
+                name: "Infinite Slides Hold release regression".into(),
+                trigger: "Mouse4".into(),
+                mode: Mode::Hold,
+                enabled: true,
+                steps: vec![Step::Wait(60_000)],
+                ..Macro::default()
+            }]);
+            engine.set_on(true);
+            settle();
+            let fired = || engine.shared.fired.load(Relaxed);
+            side(0x20B);
+            settle();
+            let first = fired();
+            side(0x20C);
+            settle();
+            let after_release = fired();
+            side(0x20B);
+            settle();
+            let after_repress = fired();
+            side(0x20C);
+            settle();
+            engine.set_on(false);
+            assert_eq!(first, 1);
+            assert_eq!(after_release, first, "releasing the Hold trigger must stop its active run");
+            assert!(after_repress > after_release, "pressing the Hold trigger again must start a new run");
+        }
+
         /// Left and right Ctrl are taken as the key that starts a macro, and a macro on each fires: one""",
         "Toggle pause/resume regression test",
     )
@@ -294,6 +332,7 @@ mod tests {
         "Toggle remembers its requested state": "toggled: bool,",
         "Toggle resumes after a global pause": "Mode::Toggle if slot.toggled && !busy => slot.start(&shared),",
         "Toggle pause/resume regression test": "fn a_toggled_macro_resumes_after_the_master_switch_is_paused()",
+        "Infinite Slides Hold release/repress regression test": "fn a_hold_macro_restarts_after_its_trigger_is_released_and_pressed_again()",
     }
     joined = final_discord + final_gui + final_engine
     failed = [label for label, fragment in checks.items() if fragment not in joined]
@@ -301,7 +340,7 @@ mod tests {
         failed.append("both tray defaults")
     if failed:
         raise SystemExit("Discord/tray source verification failed: " + ", ".join(failed))
-    print("Installed Discord Rich Presence, Roblox detection, Windows tray minimize/close behavior and Toggle pause/resume fix; all source anchors verified.")
+    print("Installed Discord Rich Presence, Roblox detection, Windows tray behavior, Toggle resume fix and Hold release/repress regression tests; all source anchors verified.")
 
 
 if __name__ == "__main__":
