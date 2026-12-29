@@ -9,8 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "1.10.1"
-DISPLAY = "1.10.1"
+VERSION = "1.10.2"
+DISPLAY = "1.10.2"
 ROOT = Path(__file__).resolve().parent
 
 
@@ -1025,8 +1025,9 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
     previous = [item for item in history.get("versions", []) if item.get("version") != VERSION]
     release = {
         "version": VERSION,
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "changes": [
+            "Shows an app-wide download prompt with a Download the new version of Tempo link when a newer release is available; older versions are never closed or force-updated.",
             "Fixed Mouse4/Mouse5 remapping and preserved swallowed physical button state until release.",
             "Moved Input Mapper to a dedicated Controls page with click-to-capture key and mouse fields.",
             "Fixed macro playback cancellation so stopping during a wait cannot continue into the next step.",
