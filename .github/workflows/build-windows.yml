@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - feature/rich-presence-roblox
     paths:
       - "ZyroFlow-Windows-Test-Build-Pack*.zip"
       - "ZyroFlow-Feature-Updates.zip"
@@ -16,6 +17,8 @@ on:
       - "sync-locales.py"
       - "tempo-onboarding.py"
       - "tempo-1.10.py"
+      - "apply-discord-presence.py"
+      - "discord-presence.rs.gz.b64"
       - "tempo-1.10.patch.gz.b64"
       - "apply-smart-enhancements.ps1"
       - ".github/workflows/build-windows.yml"
@@ -147,7 +150,7 @@ jobs:
       - name: Refresh the sign-in and workspace UI; add macOS and Linux device support
         run: python polish-platform.py workspace/ZyroFlow
       - name: Validate Python build patch syntax
-        run: python -m py_compile polish-platform.py discovery-motion.py own-interface.py tempo-1.10.py
+        run: python -m py_compile polish-platform.py discovery-motion.py own-interface.py tempo-1.10.py apply-discord-presence.py
 
  
       - name: Add Discovery card animations and visible download/like totals
@@ -332,6 +335,9 @@ jobs:
       - name: Apply Tempo 1.10 features and release metadata
         run: python tempo-1.10.py workspace/ZyroFlow
 
+      - name: Configure Discord Rich Presence and Roblox experience detection
+        run: python apply-discord-presence.py workspace/ZyroFlow
+
       - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
         env:
@@ -399,6 +405,7 @@ jobs:
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
+          ZYROFLOW_DISCORD_APP_ID: "1587472750769868863"
         run: cargo build --release --target x86_64-pc-windows-msvc
 
       - name: Run automated tests
@@ -408,6 +415,7 @@ jobs:
           ZYROFLOW_RELEASES_URL: https://github.com/animecharacters682-afk/Tempo/releases
           ZYROFLOW_GITHUB_RELEASE_API_URL: https://api.github.com/repos/animecharacters682-afk/Tempo/releases/latest
           ZYROFLOW_CHANGELOG_URL: https://raw.githubusercontent.com/animecharacters682-afk/Tempo/main/changelog.json
+          ZYROFLOW_DISCORD_APP_ID: "1587472750769868863"
         run: cargo test --release --target x86_64-pc-windows-msvc
 
       - name: Verify command-line version
