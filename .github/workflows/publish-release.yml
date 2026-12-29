@@ -1,4 +1,4 @@
-name: Publish Tempo 1.10.1 (Windows, macOS, Linux)
+name: Publish Tempo 1.10.2 (Windows, macOS, Linux)
 
 on:
   workflow_run:
@@ -197,13 +197,13 @@ jobs:
           EOF
           fi
 
-      - name: Publish or upgrade the Tempo 1.10.1 release
+      - name: Publish or upgrade the Tempo 1.10.2 release
         if: steps.builds.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.builds.outputs.target_sha }}
           MACOS_MODE: ${{ steps.builds.outputs.macos_mode }}
-          TAG: v1.10.1
+          TAG: v1.10.2
         run: |
           set -euo pipefail
 
@@ -217,7 +217,7 @@ jobs:
             else
               gh release upload "$TAG" dist/release/Tempo-macOS-Intel.dmg --repo "$GITHUB_REPOSITORY" --clobber
             fi
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Tempo 1.10.1" --notes-file dist/release/RELEASE-NOTES.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Tempo 1.10.2" --notes-file dist/release/RELEASE-NOTES.md
           else
             gh release create "$TAG" \
               dist/release/Tempo.exe \
@@ -225,7 +225,7 @@ jobs:
               dist/release/Tempo-Linux.tar.gz \
               --repo "$GITHUB_REPOSITORY" \
               --target "$SOURCE_SHA" \
-              --title "Tempo 1.10.1" \
+              --title "Tempo 1.10.2" \
               --notes-file dist/release/RELEASE-NOTES.md \
               --latest
           fi
