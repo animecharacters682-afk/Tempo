@@ -511,27 +511,19 @@ struct Saved {""",
         "Input Mapper engine synchronization",
     )
 
-    # Replace the metrics-heavy hero with the same requested heading and subtitle only.
+    # Remove the Discovery hero completely; show the macro catalogue immediately.
     start = gui.find("    fn market(&mut self, ui: &mut Ui) {")
     end = gui.find("    fn market_content(&mut self, ui: &mut Ui) {", start)
     if start < 0 or end < 0:
-        raise SystemExit("Could not find the Discovery hero boundaries.")
+        raise SystemExit("Could not find the Discovery page boundaries.")
     market = """    fn market(&mut self, ui: &mut Ui) {
-        let progress = if calm() { 1.0 } else { glide(ui.ctx(), Id::new("tempo-market-hero-progress"), 0.0, 1.0) };
-        let (hero, _) = ui.allocate_exact_size(vec2(ui.available_width(), 112.0), Sense::hover());
-        let painter = ui.painter();
-        painter.rect_filled(hero.translate(vec2(0.0, 4.0)), 18.0, Color32::BLACK.gamma_multiply(0.18 * progress));
-        painter.rect_filled(hero, 18.0, Color32::from_rgb(38, 25, 45).gamma_multiply(progress));
-        painter.rect_stroke(hero, 18.0, Stroke::new(1.0_f32, Color32::from_rgb(90, 47, 111).gamma_multiply(progress)), StrokeKind::Inside);
-        painter.text(hero.left_top() + vec2(24.0, 22.0), Align2::LEFT_TOP, tr!("TEMPO / DISCOVERY"), FontId::proportional(10.5), VIOLET.gamma_multiply(progress));
-        painter.text(hero.left_top() + vec2(24.0, 48.0), Align2::LEFT_TOP, tr!("Find your next macro."), FontId::proportional(25.0), INK.gamma_multiply(progress));
-        painter.text(hero.left_top() + vec2(24.0, 84.0), Align2::LEFT_TOP, tr!("Macros made by the Rivals community."), FontId::proportional(13.0), MUTED.gamma_multiply(progress));
-        ui.add_space(13.0);
         self.market_content(ui);
     }
 
 """
     gui = gui[:start] + market + gui[end:]
+    if "tempo-market-hero-progress" in gui or "Find your next macro." in gui or "Macros made by the Rivals community." in gui:
+        raise SystemExit("Discovery hero content is still present after cleanup.")
 
     added_anchor = "let added = self.saved.macros.iter().any(|mine| mine.name == m.name && mine.author == m.author);"
     if gui.count(added_anchor) != 2:
@@ -1056,6 +1048,7 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "Input Mapper replacement prompts": "Press the replacement key or mouse button.",
         "Input Mapper cancellation": "Target::InputMapFrom(_) | Target::InputMapTo(_)",
         "Already Imported state": "Already Imported",
+        "Discovery hero removal": 'fn market(&mut self, ui: &mut Ui) {\\n        self.market_content(ui);\\n    }',
     }
     combined = read(project / "src/macros.rs") + read(project / "src/gui.rs") + read(project / "src/engine.rs")
     missing = [label for label, fragment in checks.items() if fragment not in combined]
