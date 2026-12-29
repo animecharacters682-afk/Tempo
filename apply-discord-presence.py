@@ -35,7 +35,8 @@ def main() -> None:
         raise SystemExit(f"The bundled Discord Rich Presence source is corrupt: {exc}")
     required = [
         "ZYROFLOW_DISCORD_APP_ID",
-        '"details": "Playing Tempo"',
+        '"details": state',
+        '"state": "Made by ZyroRBX"',
         '"large_image": "tempo_logo"',
         '"label": "Download Tempo"',
         '"label": "Join Zyro Central"',
@@ -53,10 +54,8 @@ def main() -> None:
     gui = replace_once(
         gui,
         """        let on = self.saved.macros.iter().filter(|m| m.enabled).count();
-        self.discord.show(self.saved.discord.then_some((on, self.saved.macros.len())));"""
-,
-        """        self.discord.show(self.saved.discord);"""
-,
+        self.discord.show(self.saved.discord.then_some((on, self.saved.macros.len())));""",
+        """        self.discord.show(self.saved.discord);""",
         "Discord activity status wiring",
     )
     gui = replace_once(
@@ -70,15 +69,16 @@ def main() -> None:
     final_discord = discord_path.read_text(encoding="utf-8")
     final_gui = gui_path.read_text(encoding="utf-8")
     checks = {
-        "activity title": '"details": "Playing Tempo"',
-        "experience name": '"state": state',
+        "experience name line": '"details": state',
+        "creator attribution line": '"state": "Made by ZyroRBX"',
         "Tempo artwork": '"large_image": "tempo_logo"',
-        "creator attribution": '"large_text": "Made by ZyroRBX"',
+        "creator artwork tooltip": '"large_text": "Made by ZyroRBX"',
         "Download button": '"label": "Download Tempo"',
         "Zyro Central button": '"label": "Join Zyro Central"',
         "Roblox log detection": "fn joining_place_id(line: &str)",
         "Discord setting wiring": "self.discord.show(self.saved.discord);",
         "setting copy": "the Roblox experience you're playing",
+        "log reader closure": "if !is_player { return None; }",
     }
     joined = final_discord + final_gui
     failed = [name for name, fragment in checks.items() if fragment not in joined]
