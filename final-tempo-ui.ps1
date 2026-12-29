@@ -300,18 +300,10 @@ $githubState = @'
         let update = status.update_for(VERSION);
         let github_update = self.available_update.as_ref();
 '@
+$githubState = $githubState.Replace(([string][char]13 + [string][char]10), [string][char]10)
 $gui = Replace-Once $gui '        let update = status.update_for(VERSION);' $githubState "GitHub update banner state"
 $gui = Replace-Once $gui '        if !status.macros_disabled && announcement.is_none() && update.is_none() {' '        if !status.macros_disabled && announcement.is_none() && update.is_none() && github_update.is_none() {' "GitHub update banner visibility"
-$oldUpdateBlock = @'
-            if let Some(version) = update {
-                if api::RELEASES.is_empty() {
-                    ui.label(tr!("Update {version} is available; the release page is not configured yet.", version));
-                } else {
-                    ui.hyperlink_to(tr!("Update to Tempo {version}", version), format!("{}/tag/v{version}", api::RELEASES));
-                }
-            }
-'@
-$newUpdateBlock = @'
+$githubBanner = @'
             if let Some(available) = github_update {
                 let url = available.url();
                 ui.horizontal_wrapped(|ui| {
@@ -321,18 +313,13 @@ $newUpdateBlock = @'
                     }
                 });
             } else if let Some(version) = update {
-                if api::RELEASES.is_empty() {
-                    ui.label(format!("A new version of Tempo (v{version}) is available."));
-                } else {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(format!("A new version of Tempo (v{version}) is available."));
-                        ui.hyperlink_to("Download the new version of Tempo", format!("{}/tag/v{version}", api::RELEASES));
-                    });
-                }
-            }
 '@
-$gui = Replace-Once $gui $oldUpdateBlock $newUpdateBlock "app-wide download link"
+$githubBanner = $githubBanner.Replace(([string][char]13 + [string][char]10), [string][char]10).TrimEnd()
+$gui = Replace-Once $gui '            if let Some(version) = update {' $githubBanner "app-wide GitHub update banner"
+$gui = Replace-Once $gui '                    ui.label(tr!("Update {version} is available; the release page is not configured yet.", version));' '                    ui.label(format!("A new version of Tempo (v{version}) is available."));' "server update fallback message"
+$gui = Replace-Once $gui '                    ui.hyperlink_to(tr!("Update to Tempo {version}", version), format!("{}/tag/v{version}", api::RELEASES));' '                    ui.hyperlink_to("Download the new version of Tempo", format!("{}/tag/v{version}", api::RELEASES));' "server update download link"
 Write-Utf8 $guiPath $gui
+
 
 # Verify the rendered taskbar, not the unused legacy sidebar.
 if (!$gui.Contains('.id_salt("tempo-left-taskbar-scroll")') -or
