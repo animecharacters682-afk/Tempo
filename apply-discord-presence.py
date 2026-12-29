@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the reviewed Discord Rich Presence and Roblox experience detector."""
+"""Install the reviewed Discord Rich Presence, Roblox detector and Windows tray defaults."""
 from __future__ import annotations
 
 import base64
@@ -17,6 +17,15 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     if count != 1:
         raise SystemExit(f"Expected one {label} anchor, found {count}; refusing an unsafe partial edit.")
     return source.replace(old, new, 1)
+
+
+def replace_expected(source: str, old: str, new: str, expected: int, label: str) -> str:
+    count = source.count(old)
+    if count == 0 and source.count(new) == expected:
+        return source
+    if count != expected:
+        raise SystemExit(f"Expected {expected} {label} anchors, found {count}; refusing an unsafe partial edit.")
+    return source.replace(old, new)
 
 
 def main() -> None:
@@ -68,6 +77,21 @@ def main() -> None:
         '''            let rect = line(ui, card, 2, tr!("Discord status"), tr!("Shows Tempo and your current Roblox experience on your Discord profile."), 76.0);''',
         "Discord status setting description",
     )
+    # The Windows tray implementation is already part of Tempo. Enable it for new installs,
+    # while preserving a saved user's explicit on/off choice. Other operating systems stay off.
+    gui = replace_expected(
+        gui,
+        "            tray: false,",
+        "            tray: cfg!(windows),",
+        2,
+        "Windows system-tray defaults",
+    )
+    gui = replace_once(
+        gui,
+        '''                let rect = line(ui, card, 6, tr!("Close to system tray"), tr!("Keeps your macros on after the window is closed."), 76.0);''',
+        '''                let rect = line(ui, card, 6, tr!("Close to system tray"), tr!("Closing Tempo hides its taskbar button; use the tray icon to reopen or quit."), 76.0);''',
+        "system-tray setting explanation",
+    )
     gui_path.write_text(gui, encoding="utf-8", newline="\n")
 
     final_discord = discord_path.read_text(encoding="utf-8")
@@ -82,12 +106,18 @@ def main() -> None:
         "Roblox experience lookup": "fn resolve_experience_name(place_id: u64)",
         "Discord status setting wiring": "self.discord.show(self.saved.discord);",
         "Discord status setting copy": "your current Roblox experience on your Discord profile",
+        "Windows tray enabled by default": "tray: cfg!(windows),",
+        "tray icon can hide and restore Tempo": "tray::hide()",
+        "tray icon can remove its icon on exit": "tray::leave()",
+        "tray setting explains taskbar behavior": "hides its taskbar button; use the tray icon to reopen or quit",
     }
     joined = final_discord + final_gui
     failed = [label for label, fragment in checks.items() if fragment not in joined]
+    if final_gui.count("            tray: cfg!(windows),") != 2:
+        failed.append("both tray defaults")
     if failed:
-        raise SystemExit("Discord Rich Presence verification failed: " + ", ".join(failed))
-    print("Installed Discord Rich Presence and Roblox experience detection; all source anchors verified.")
+        raise SystemExit("Discord/tray source verification failed: " + ", ".join(failed))
+    print("Installed Discord Rich Presence, Roblox experience detection and Windows system-tray defaults; all source anchors verified.")
 
 
 if __name__ == "__main__":
