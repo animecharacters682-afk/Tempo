@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   publish:
-    if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
+    # The verification step checks every required platform artifact. Allow a partial macOS/Linux matrix
+    # to reach it so an unavailable Apple Silicon runner does not block passing Intel Mac + Linux packages.
+    if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion != 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify matching platform packages
