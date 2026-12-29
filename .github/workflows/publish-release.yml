@@ -208,7 +208,9 @@ jobs:
           set -euo pipefail
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; updating verified platform assets."
+            echo "Release $TAG already exists; replacing all verified platform assets."
+            # Replace Windows and Linux too: an existing release must never keep stale binaries.
+            gh release upload "$TAG" dist/release/Tempo.exe dist/release/Tempo-Linux.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
             if [ "$MACOS_MODE" = "universal" ]; then
               gh release upload "$TAG" dist/release/Tempo-macOS.dmg --repo "$GITHUB_REPOSITORY" --clobber
               if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq 'Tempo-macOS-Intel.dmg'; then
@@ -216,6 +218,9 @@ jobs:
               fi
             else
               gh release upload "$TAG" dist/release/Tempo-macOS-Intel.dmg --repo "$GITHUB_REPOSITORY" --clobber
+              if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq 'Tempo-macOS.dmg'; then
+                gh release delete-asset "$TAG" Tempo-macOS.dmg --repo "$GITHUB_REPOSITORY"
+              fi
             fi
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Tempo 1.10.2" --notes-file dist/release/RELEASE-NOTES.md
           else
