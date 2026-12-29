@@ -425,7 +425,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -q '^version = "1.10.1"$' workspace/ZyroFlow/Cargo.toml
+          grep -q '^version = "1.10.2"$' workspace/ZyroFlow/Cargo.toml
           echo "Building Tempo 1.10 for ${{ matrix.platform }}"
 
       - name: Build Tempo
@@ -450,12 +450,12 @@ jobs:
         working-directory: workspace/ZyroFlow
         run: |
           ./target/${{ matrix.target }}/release/zyroflow --version | tee version.txt
-          grep -q "tempo 1.10.1" version.txt
+          grep -q "tempo 1.10.2" version.txt
 
       - name: Package macOS application
         if: matrix.kind == 'macos'
         env:
-          VERSION: "1.10.1"
+          VERSION: "1.10.2"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
@@ -522,7 +522,7 @@ jobs:
       - name: Package Linux application
         if: matrix.kind == 'linux'
         env:
-          VERSION: "1.10.1"
+          VERSION: "1.10.2"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
