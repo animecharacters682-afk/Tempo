@@ -261,7 +261,7 @@ mod tests {
         /// Left and right Ctrl are taken as the key that starts a macro, and a macro on each fires: one""",
         "Toggle pause/resume regression test",
     )
-    engine_path.write_text(engine, encoding="utf-8", newline="\\n")
+    engine_path.write_text(engine, encoding="utf-8", newline="\n")
 
     
     final_discord = discord_path.read_text(encoding="utf-8")
