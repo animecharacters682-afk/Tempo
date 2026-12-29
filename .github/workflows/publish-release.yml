@@ -225,6 +225,8 @@ jobs:
               fi
             fi
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Tempo 1.10.2" --notes-file dist/release/RELEASE-NOTES.md
+            # Keep the lightweight release tag aligned with the exact source used for these refreshed binaries.
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$SOURCE_SHA" -F force=true
           else
             gh release create "$TAG" \
               dist/release/Tempo.exe \
