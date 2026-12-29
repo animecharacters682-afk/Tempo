@@ -93,6 +93,12 @@ def main() -> None:
         '''                let rect = line(ui, card, 6, tr!("Minimize or close to system tray"), tr!("Minimizing or closing hides Tempo from the taskbar; use its tray icon to reopen or quit."), 76.0);''',
         "system-tray setting explanation",
     )
+    gui = replace_once(
+        gui,
+        '''                toggle_at(ui, switch(rect), Id::new("tray"), &mut self.saved.tray, tr!("Close to system tray"));''',
+        '''                toggle_at(ui, switch(rect), Id::new("tray"), &mut self.saved.tray, tr!("Minimize or close to system tray"));''',
+        "system-tray toggle accessible label",
+    )
 
     # Minimize and Close both leave Tempo running in the notification area, not on the taskbar.
     gui = replace_once(
@@ -284,6 +290,7 @@ mod tests {
         "minimize and close routing": "close_requested || minimized",
         "tray behavior regression test": "fn minimizing_or_closing_hides_to_tray_only_when_enabled()",
         "tray setting explains taskbar behavior": "Minimizing or closing hides Tempo from the taskbar",
+        "tray toggle label matches its behavior": "tr!(\"Minimize or close to system tray\")",
         "Toggle remembers its requested state": "toggled: bool,",
         "Toggle resumes after a global pause": "Mode::Toggle if slot.toggled && !busy => slot.start(&shared),",
         "Toggle pause/resume regression test": "fn a_toggled_macro_resumes_after_the_master_switch_is_paused()",
