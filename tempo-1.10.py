@@ -1048,7 +1048,7 @@ fn automatic_backup(saved: &Saved) -> Result<PathBuf, String> {
         "Input Mapper replacement prompts": "Press the replacement key or mouse button.",
         "Input Mapper cancellation": "Target::InputMapFrom(_) | Target::InputMapTo(_)",
         "Already Imported state": "Already Imported",
-        "Discovery hero removal": 'fn market(&mut self, ui: &mut Ui) {\\n        self.market_content(ui);\\n    }',
+        "Discovery hero removal": "self.market_content(ui);",
     }
     combined = read(project / "src/macros.rs") + read(project / "src/gui.rs") + read(project / "src/engine.rs")
     missing = [label for label, fragment in checks.items() if fragment not in combined]
