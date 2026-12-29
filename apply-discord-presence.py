@@ -35,8 +35,9 @@ def main() -> None:
     project = Path(sys.argv[1]).resolve()
     discord_path = project / "src/discord.rs"
     gui_path = project / "src/gui.rs"
+    engine_path = project / "src/engine.rs"
     source_path = ROOT / "discord-presence.rs.gz.b64"
-    for required in (project / "Cargo.toml", discord_path, gui_path, source_path):
+    for required in (project / "Cargo.toml", discord_path, gui_path, engine_path, source_path):
         if not required.is_file():
             raise SystemExit(f"Required Rich Presence source file is missing: {required}")
 
@@ -158,8 +159,114 @@ mod tests {
     )
     gui_path.write_text(gui, encoding="utf-8", newline="\n")
 
+
+    # Toggle mode must remember the user's requested state while a global pause stops its worker.
+    engine = engine_path.read_text(encoding="utf-8")
+    engine = replace_once(
+        engine,
+        """    on: bool,
+    was_down: bool,
+    stop: Arc<StopSignal>,""",
+        """    on: bool,
+    toggled: bool,
+    was_down: bool,
+    stop: Arc<StopSignal>,""",
+        "per-macro Toggle intent state",
+    )
+    engine = replace_once(
+        engine,
+        """            on: m.enabled || switch.is_none(),
+            was_down: false,""",
+        """            on: m.enabled || switch.is_none(),
+            toggled: false,
+            was_down: false,""",
+        "initial Toggle intent",
+    )
+    engine = replace_once(
+        engine,
+        """            if !slot.on {
+                slot.was_down = slot.trigger.is_some_and(is_down);
+                slot.snap = slot.snap.take().map(|snap| Snap::new(snap.keys));
+                continue;
+            }""",
+        """            if !slot.on {
+                slot.was_down = slot.trigger.is_some_and(is_down);
+                slot.toggled = false;
+                slot.snap = slot.snap.take().map(|snap| Snap::new(snap.keys));
+                continue;
+            }""",
+        "reset Toggle intent when disabled",
+    )
+    engine = replace_once(
+        engine,
+        """                Mode::Toggle if pressed && busy => slot.stop.stop(),
+                Mode::Toggle if pressed => slot.start(&shared),""",
+        """                Mode::Toggle if pressed => {
+                    slot.toggled = !slot.toggled;
+                    if slot.toggled && !busy {
+                        slot.start(&shared);
+                    } else if !slot.toggled {
+                        slot.stop.stop();
+                    }
+                }
+                Mode::Toggle if slot.toggled && !busy => slot.start(&shared),""",
+        "Toggle start/stop and resume behavior",
+    )
+    engine = replace_once(
+        engine,
+        """        /// Left and right Ctrl are taken as the key that starts a macro, and a macro on each fires: one held, one""",
+        """        #[test]
+        fn a_toggled_macro_resumes_after_the_master_switch_is_paused() {
+            use crate::engine::Engine;
+            use crate::macros::{Macro, Mode, Step};
+            let _turn = TURN.lock();
+            let settle = || std::thread::sleep(std::time::Duration::from_millis(100));
+            let side = |message| unsafe {
+                pointer(0, message, &Pointer { x: 0, y: 0, data: 1 << 16, flags: 0, time: 0, extra: 0 } as *const Pointer as isize)
+            };
+            let engine = Engine::start();
+            engine.set_macros(vec![Macro {
+                name: "Toggle pause-resume regression".into(),
+                trigger: "Mouse4".into(),
+                mode: Mode::Toggle,
+                enabled: true,
+                steps: vec![Step::Wait(60_000)],
+                ..Macro::default()
+            }]);
+            engine.set_on(true);
+            settle();
+            side(0x20B);
+            settle();
+            let fired = || engine.shared.fired.load(Relaxed);
+            let first = fired();
+            side(0x20C);
+            settle();
+            engine.set_on(false);
+            settle();
+            let paused = fired();
+            engine.set_on(true);
+            settle();
+            let resumed = fired();
+            side(0x20B);
+            settle();
+            let stopped = fired();
+            engine.set_on(false);
+            side(0x20C);
+            assert_eq!(first, 1);
+            assert_eq!(paused, first, "pausing must stop the current worker");
+            assert!(resumed > paused, "a Toggle macro must resume without a second trigger press");
+            assert_eq!(stopped, resumed, "pressing the Toggle trigger again must stop the resumed run");
+        }
+
+        /// Left and right Ctrl are taken as the key that starts a macro, and a macro on each fires: one""",
+        "Toggle pause/resume regression test",
+    )
+    engine_path.write_text(engine, encoding="utf-8", newline="\\n")
+
+    
     final_discord = discord_path.read_text(encoding="utf-8")
     final_gui = gui_path.read_text(encoding="utf-8")
+    final_engine = engine_path.read_text(encoding="utf-8")
     checks = {
         "experience title": '"details": experience',
         "creator attribution": '"state": "Made by ZyroRBX"',
@@ -177,14 +284,17 @@ mod tests {
         "minimize and close routing": "close_requested || minimized",
         "tray behavior regression test": "fn minimizing_or_closing_hides_to_tray_only_when_enabled()",
         "tray setting explains taskbar behavior": "Minimizing or closing hides Tempo from the taskbar",
+        "Toggle remembers its requested state": "toggled: bool,",
+        "Toggle resumes after a global pause": "Mode::Toggle if slot.toggled && !busy => slot.start(&shared),",
+        "Toggle pause/resume regression test": "fn a_toggled_macro_resumes_after_the_master_switch_is_paused()",
     }
-    joined = final_discord + final_gui
+    joined = final_discord + final_gui + final_engine
     failed = [label for label, fragment in checks.items() if fragment not in joined]
     if final_gui.count("            tray: cfg!(windows),") != 2:
         failed.append("both tray defaults")
     if failed:
         raise SystemExit("Discord/tray source verification failed: " + ", ".join(failed))
-    print("Installed Discord Rich Presence, Roblox detection and Windows tray minimize/close behavior; all source anchors verified.")
+    print("Installed Discord Rich Presence, Roblox detection, Windows tray minimize/close behavior and Toggle pause/resume fix; all source anchors verified.")
 
 
 if __name__ == "__main__":
