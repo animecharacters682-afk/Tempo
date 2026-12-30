@@ -1,6 +1,17 @@
 {
   "versions": [
     {
+      "version": "1.10.3",
+      "date": "2026-12-30",
+      "changes": [
+        "Automatically adds or refreshes a Tempo shortcut in the Windows Start Menu, so Windows Search can find the app.",
+        "Checks for stable updates at startup and every 30 minutes, with an app-wide download notification; installation remains user-controlled.",
+        "Adds playback diagnostics with actionable macro failure details and a copyable support log in Controls.",
+        "Shows the newest community uploads first and keeps creator profiles refreshed with their latest public macros.",
+        "Retains rolling automatic backups and manual restore, configurable press-to-set recording and Input Mapper hotkeys, and macro-library favorites and collections."
+      ]
+    },
+    {
       "version": "1.10.2",
       "date": "2026-12-29",
       "changes": [

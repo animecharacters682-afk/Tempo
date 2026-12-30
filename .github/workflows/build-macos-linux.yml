@@ -16,6 +16,7 @@ on:
       - "sync-locales.py"
       - "tempo-onboarding.py"
       - "tempo-1.10.py"
+      - "tempo-1.10.3.py.gz.b64"
       - "apply-discord-presence.py"
       - "discord-presence.rs.gz.b64"
       - "tempo-1.10.patch.gz.b64"
@@ -391,6 +392,23 @@ jobs:
       - name: Configure Discord Rich Presence and Roblox experience detection
         run: python3 apply-discord-presence.py workspace/ZyroFlow
 
+      - name: Apply Tempo 1.10.3 startup, update, diagnostics and Discovery features
+        shell: pwsh
+        run: |
+          $encoded = [IO.File]::ReadAllText("tempo-1.10.3.py.gz.b64").Trim()
+          $compressed = [Convert]::FromBase64String($encoded)
+          $input = [IO.MemoryStream]::new($compressed)
+          $gzip = [IO.Compression.GzipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+          $output = [IO.MemoryStream]::new()
+          $gzip.CopyTo($output)
+          $gzip.Dispose()
+          $input.Dispose()
+          $scriptPath = Join-Path $env:RUNNER_TEMP "tempo-1.10.3.py"
+          [IO.File]::WriteAllBytes($scriptPath, $output.ToArray())
+          $output.Dispose()
+          python3 -m py_compile $scriptPath
+          python3 $scriptPath workspace/ZyroFlow
+
       - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
         env:
@@ -431,7 +449,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -q '^version = "1.10.2"$' workspace/ZyroFlow/Cargo.toml
+          grep -q '^version = "1.10.3"$' workspace/ZyroFlow/Cargo.toml
           echo "Building Tempo 1.10 for ${{ matrix.platform }}"
 
       - name: Build Tempo
@@ -458,12 +476,12 @@ jobs:
         working-directory: workspace/ZyroFlow
         run: |
           ./target/${{ matrix.target }}/release/zyroflow --version | tee version.txt
-          grep -q "tempo 1.10.2" version.txt
+          grep -q "tempo 1.10.3" version.txt
 
       - name: Package macOS application
         if: matrix.kind == 'macos'
         env:
-          VERSION: "1.10.2"
+          VERSION: "1.10.3"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
@@ -530,7 +548,7 @@ jobs:
       - name: Package Linux application
         if: matrix.kind == 'linux'
         env:
-          VERSION: "1.10.2"
+          VERSION: "1.10.3"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail

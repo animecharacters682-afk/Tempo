@@ -1,5 +1,7 @@
 # Tempo
 
+**Latest release:** [Tempo 1.10.3](https://github.com/animecharacters682-afk/Tempo/releases/tag/v1.10.3)
+
 Private source repository for the Tempo desktop macro application.
 
 ## Project
