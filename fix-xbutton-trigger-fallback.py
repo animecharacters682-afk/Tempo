@@ -164,7 +164,7 @@ def main() -> None:
     engine = replace_once(
         engine,
         "struct Reader {",
-        "fn ignore_synthetic_input(synthetic: bool, hooked: bool) -> bool {\\n    synthetic && !hooked\\n}\\n\\nstruct Reader {",
+        "fn ignore_synthetic_input(synthetic: bool, hooked: bool) -> bool {\n    synthetic && !hooked\n}\n\nstruct Reader {",
         "synthetic input suppression helper"
     )
     old_down_guard = """        // The top bit is set while the key is down, which makes the number negative.
