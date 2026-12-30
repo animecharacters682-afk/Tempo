@@ -202,6 +202,23 @@ jobs:
             throw "release-1.00.ps1 contains PowerShell syntax errors."
           }
 
+      - name: Validate Tempo Windows setup scripts
+        shell: pwsh
+        run: |
+          foreach ($scriptPath in @("fix-windows-start-menu.ps1", "setup-windows-icon.ps1")) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $scriptPath),
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List *
+              throw "$scriptPath contains PowerShell syntax errors."
+            }
+          }
+
       - name: Configure Tempo 1.10 release metadata
         shell: pwsh
         run: ./release-1.00.ps1 -ProjectPath workspace/ZyroFlow

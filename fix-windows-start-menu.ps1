@@ -67,8 +67,15 @@ $shortcut.Save()
 '@
 
 $gui = $gui.Remove($matches[0].Index, $matches[0].Length).Insert($matches[0].Index, $replacement.TrimEnd())
-if (!$gui.Contains("Tempo desktop macro workspace (1.10.3)") -or !$gui.Contains("'Tempo.lnk'") -or !$gui.Contains("Remove-Item -LiteralPath $_.FullName")) {
-    throw "Updated Start Menu shortcut cleanup verification failed."
+$requiredFragments = @(
+    'Tempo desktop macro workspace (1.10.3)',
+    "'Tempo.lnk'",
+    'Remove-Item -LiteralPath $_.FullName'
+)
+foreach ($fragment in $requiredFragments) {
+    if (!$gui.Contains($fragment)) {
+        throw "Updated Start Menu shortcut cleanup verification failed: missing $fragment"
+    }
 }
 [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
 Write-Host "Updated Tempo's Start Menu shortcut, removed stale Tempo links, and kept user executable files untouched."
