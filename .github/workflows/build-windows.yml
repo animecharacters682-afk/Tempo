@@ -52,7 +52,7 @@ on:
       - "windows-icon-build.rs"
       - "fix-windows-start-menu.ps1"
       - "setup-windows-icon.ps1"
-      - "assets/tempo.ico"
+      - "setup-windows-icon.ps1"
       - "assets/fonts/**"
       - "changelog.json"
       - "release-safety.ps1"
