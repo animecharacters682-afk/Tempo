@@ -395,19 +395,10 @@ jobs:
       - name: Apply Tempo 1.10.3 startup, update, diagnostics and Discovery features
         shell: pwsh
         run: |
-          $encoded = [IO.File]::ReadAllText("tempo-1.10.3.py.gz.b64").Trim()
-          $compressed = [Convert]::FromBase64String($encoded)
-          $input = [IO.MemoryStream]::new($compressed)
-          $gzip = [IO.Compression.GzipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
-          $output = [IO.MemoryStream]::new()
-          $gzip.CopyTo($output)
-          $gzip.Dispose()
-          $input.Dispose()
           $scriptPath = Join-Path $env:RUNNER_TEMP "tempo-1.10.3.py"
-          [IO.File]::WriteAllBytes($scriptPath, $output.ToArray())
-          $output.Dispose()
-          python3 -m py_compile $scriptPath
-          python3 $scriptPath workspace/ZyroFlow
+          python3 -c 'import base64,gzip,pathlib,sys; pathlib.Path(sys.argv[2]).write_bytes(gzip.decompress(base64.b64decode(pathlib.Path(sys.argv[1]).read_text().strip())))' "tempo-1.10.3.py.gz.b64" "$scriptPath"
+          python3 -m py_compile "$scriptPath"
+          python3 "$scriptPath" workspace/ZyroFlow
 
       - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
