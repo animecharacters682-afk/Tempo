@@ -84,6 +84,38 @@ def main() -> None:
             assert!(!super::super::ignore_synthetic_input(true, true));
             assert!(!super::super::ignore_synthetic_input(false, false));
         }
+
+        #[test]
+        fn both_side_buttons_fire_press_macros() {
+            use crate::engine::Engine;
+            use crate::macros::{Macro, Mode, Step};
+            let _turn = TURN.lock().unwrap();
+            let nap = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+            let side = |message, button: u32| unsafe {
+                pointer(0, message, &Pointer {
+                    x: 0, y: 0, data: button << 16, flags: 0, time: 0, extra: 0
+                } as *const Pointer as isize)
+            };
+
+            for (name, button) in [("Mouse4", 1u32), ("Mouse5", 2u32)] {
+                let engine = Engine::start();
+                engine.set_macros(vec![Macro {
+                    name: format!("{name} trigger regression"),
+                    trigger: name.into(),
+                    mode: Mode::Press,
+                    enabled: true,
+                    steps: vec![Step::Wait(10)],
+                    ..Macro::default()
+                }]);
+                engine.set_on(true);
+                nap(80);
+                side(0x20B, button);
+                nap(50);
+                side(0x20C, button);
+                nap(60);
+                assert_eq!(engine.shared.fired.load(Relaxed), 1, "{name} should start the macro exactly once");
+            }
+        }
 """
     engine = replace_once(engine, old_test, new_test, "XBUTTON trigger regression test")
 
@@ -225,6 +257,7 @@ def main() -> None:
         "hook_availability(keyboard_set, mouse_set, heard)",
         "ignore_synthetic_input(synthetic_down(input), hooked)",
         "fn ignore_synthetic_input(synthetic: bool, hooked: bool) -> bool",
+        "both_side_buttons_fire_press_macros",
     ]:
         if required not in engine:
             raise SystemExit(f"XBUTTON trigger fix verification failed: missing {required}")
