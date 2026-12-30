@@ -52,7 +52,6 @@ on:
       - "windows-icon-build.rs"
       - "fix-windows-start-menu.ps1"
       - "setup-windows-icon.ps1"
-      - "setup-windows-icon.ps1"
       - "assets/fonts/**"
       - "changelog.json"
       - "release-safety.ps1"
@@ -68,7 +67,7 @@ permissions:
 
 concurrency:
   group: zyroflow-windows-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 
 jobs:
