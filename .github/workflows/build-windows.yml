@@ -19,6 +19,7 @@ on:
       - "tempo-1.10.py"
       - "tempo-1.10.3.py.gz.b64"
       - "apply-input-mapper-fix.py"
+      - "fix-xbutton-trigger-fallback.py"
       - "apply-discord-presence.py"
       - "discord-presence.rs.gz.b64"
       - "tempo-1.10.patch.gz.b64"
@@ -171,7 +172,7 @@ jobs:
       - name: Refresh the sign-in and workspace UI; add macOS and Linux device support
         run: python polish-platform.py workspace/ZyroFlow
       - name: Validate Python build patch syntax
-        run: python -m py_compile polish-platform.py discovery-motion.py own-interface.py tempo-1.10.py apply-discord-presence.py apply-input-mapper-fix.py
+        run: python -m py_compile polish-platform.py discovery-motion.py own-interface.py tempo-1.10.py apply-discord-presence.py apply-input-mapper-fix.py fix-xbutton-trigger-fallback.py
 
  
       - name: Add Discovery card animations and visible download/like totals
@@ -386,6 +387,9 @@ jobs:
 
       - name: Fix Windows Input Mapper scan-code remapping and punctuation support
         run: python apply-input-mapper-fix.py workspace/ZyroFlow
+
+      - name: Keep Windows Mouse 4 and Mouse 5 macro triggers reliable
+        run: python fix-xbutton-trigger-fallback.py workspace/ZyroFlow
 
       - name: Ensure creator profile macro list is mutable before newest-first sorting
         shell: pwsh

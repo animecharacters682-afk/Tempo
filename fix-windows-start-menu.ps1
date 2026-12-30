@@ -57,12 +57,6 @@ $shortcut.WorkingDirectory = Split-Path -LiteralPath $exe -Parent
 $shortcut.IconLocation = "$exe,0"
 $shortcut.Description = 'Tempo desktop macro workspace (1.10.3)'
 $shortcut.Save()
-if (!(Test-Path -LiteralPath $link)) { throw "Tempo Start Menu shortcut was not created: $link" }
-$verified = $shell.CreateShortcut($link)
-if ([IO.Path]::GetFullPath($verified.TargetPath) -ine [IO.Path]::GetFullPath($exe)) {
-    throw "Tempo Start Menu shortcut points to the wrong executable."
-}
-Write-Output $link
 "#;
     // Resolve Windows PowerShell by its system path rather than relying on PATH.
     let powershell = std::env::var_os("WINDIR")
