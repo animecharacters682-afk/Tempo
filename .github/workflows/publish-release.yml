@@ -3,8 +3,8 @@ name: Publish Tempo 1.10.3 (Windows, macOS, Linux)
 on:
   workflow_run:
     workflows:
-      - Build Tempo 1.10.3 for Windows
-      - Build Tempo 1.10.3 for macOS and Linux
+      - Build Tempo 1.10 for Windows
+      - Build Tempo 1.10 for macOS and Linux
     types: [completed]
     branches: [main]
   push:
@@ -47,7 +47,7 @@ jobs:
             const windowsCandidates = data.workflow_runs.filter(run =>
               run.event === "push" &&
               run.head_branch === "main" &&
-              run.name === "Build Tempo 1.10.3 for Windows" &&
+              run.name === "Build Tempo 1.10 for Windows" &&
               run.conclusion === "success"
             );
 
@@ -55,7 +55,7 @@ jobs:
               const macLinuxRun = data.workflow_runs.find(run =>
                 run.event === "push" &&
                 run.head_branch === "main" &&
-                run.name === "Build Tempo 1.10.3 for macOS and Linux" &&
+                run.name === "Build Tempo 1.10 for macOS and Linux" &&
                 run.head_sha === windowsRun.head_sha
               );
               if (!macLinuxRun) continue;
