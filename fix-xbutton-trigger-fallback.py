@@ -77,6 +77,13 @@ def main() -> None:
             assert_eq!(hook_availability(false, true, false), (false, true));
             assert_eq!(hook_availability(true, false, false), (true, false));
         }
+
+        #[test]
+        fn a_live_hook_keeps_hardware_trigger_state_separate_from_macro_output() {
+            assert!(super::super::ignore_synthetic_input(true, false));
+            assert!(!super::super::ignore_synthetic_input(true, true));
+            assert!(!super::super::ignore_synthetic_input(false, false));
+        }
 """
     engine = replace_once(engine, old_test, new_test, "XBUTTON trigger regression test")
 
@@ -151,12 +158,73 @@ def main() -> None:
 """
     engine = replace_once(engine, old_check, new_check, "input state routing")
 
+    # Preserve physical trigger state when a macro also emits that same input. Windows
+    # hooks already filter Tempo's marked SendInput events; only the polling fallback
+    # needs the synthetic-state suppression.
+    engine = replace_once(
+        engine,
+        "struct Reader {",
+        "fn ignore_synthetic_input(synthetic: bool, hooked: bool) -> bool {\\n    synthetic && !hooked\\n}\\n\\nstruct Reader {",
+        "synthetic input suppression helper"
+    )
+    old_down_guard = """        // The top bit is set while the key is down, which makes the number negative.
+        if synthetic_down(input) { return false; }
+        #[cfg(windows)]
+        {
+            let hooked = match input {
+                Input::Key(_) => self.hooked_keyboard,
+                Input::Mouse(_) => self.hooked_mouse,
+            };
+            if hooked {
+"""
+    new_down_guard = """        // The top bit is set while the key is down, which makes the number negative.
+        #[cfg(windows)]
+        let hooked = match input {
+            Input::Key(_) => self.hooked_keyboard,
+            Input::Mouse(_) => self.hooked_mouse,
+        };
+        #[cfg(not(windows))]
+        let hooked = false;
+        if ignore_synthetic_input(synthetic_down(input), hooked) { return false; }
+        #[cfg(windows)]
+        {
+            if hooked {
+"""
+    engine = replace_once(engine, old_down_guard, new_down_guard, "hardware input state before synthetic suppression")
+
+    old_held_guard = """    fn is_held(&self, input: Input) -> bool {
+        if synthetic_down(input) { return false; }
+        #[cfg(windows)]
+        return self.is_down(input) || (unsafe { GetAsyncKeyState(input.vk()) }) < 0;
+        #[cfg(not(windows))]
+        self.is_down(input)
+    }
+"""
+    new_held_guard = """    fn is_held(&self, input: Input) -> bool {
+        #[cfg(windows)]
+        let hooked = match input {
+            Input::Key(_) => self.hooked_keyboard,
+            Input::Mouse(_) => self.hooked_mouse,
+        };
+        #[cfg(not(windows))]
+        let hooked = false;
+        if ignore_synthetic_input(synthetic_down(input), hooked) { return false; }
+        #[cfg(windows)]
+        return self.is_down(input) || (unsafe { GetAsyncKeyState(input.vk()) }) < 0;
+        #[cfg(not(windows))]
+        self.is_down(input)
+    }
+"""
+    engine = replace_once(engine, old_held_guard, new_held_guard, "held input synthetic suppression")
+
     for required in [
         "async_state_may_clear_hooked_input(input)",
         "XBUTTON1/XBUTTON2 are tracked by the low-level mouse hook",
         "xbutton_macro_triggers_trust_the_low_level_hook_state",
         "keyboard_hook_failure_does_not_disable_mouse_hook",
         "hook_availability(keyboard_set, mouse_set, heard)",
+        "ignore_synthetic_input(synthetic_down(input), hooked)",
+        "fn ignore_synthetic_input(synthetic: bool, hooked: bool) -> bool",
     ]:
         if required not in engine:
             raise SystemExit(f"XBUTTON trigger fix verification failed: missing {required}")
