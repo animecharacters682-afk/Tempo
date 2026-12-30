@@ -6,6 +6,7 @@
       "changes": [
         "Automatically adds or refreshes a Tempo shortcut in the Windows Start Menu, so Windows Search can find the app.",
         "Embeds the Tempo T icon and correct 1.10.3 version details in the Windows executable, and replaces stale Tempo Start Menu shortcuts.",
+        "Fixes Windows Input Mapper with physical scan-code keyboard mapping, including period, slash and punctuation keys, and matching press/release behavior for Mouse 5 to keyboard mappings.",
         "Checks for stable updates at startup and every 30 minutes, with an app-wide download notification; installation remains user-controlled.",
         "Adds playback diagnostics with actionable macro failure details and a copyable support log in Controls.",
         "Shows the newest community uploads first and keeps creator profiles refreshed with their latest public macros.",
