@@ -58,11 +58,39 @@ $shortcut.IconLocation = "$exe,0"
 $shortcut.Description = 'Tempo desktop macro workspace (1.10.3)'
 $shortcut.Save()
 "#;
-    let _ = std::process::Command::new("powershell.exe")
-        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-STA", "-Command", script])
+    // Resolve Windows PowerShell by its system path rather than relying on PATH.
+    let powershell = std::env::var_os("WINDIR")
+        .map(|root| std::path::PathBuf::from(root)
+            .join("System32")
+            .join("WindowsPowerShell")
+            .join("v1.0")
+            .join("powershell.exe"))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| std::path::PathBuf::from("powershell.exe"));
+
+    // Finish registration before the window is ready, so immediate Start/Search queries
+    // cannot race a detached process that has not created Tempo.lnk yet.
+    let result = std::process::Command::new(powershell)
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script])
         .env("TEMPO_START_MENU_EXE", executable)
         .creation_flags(0x08000000)
-        .spawn();
+        .output();
+
+    let diagnostic = match result {
+        Ok(output) if output.status.success() => None,
+        Ok(output) => Some(format!(
+            "Tempo Start Menu registration failed ({}).\\nstdout: {}\\nstderr: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )),
+        Err(error) => Some(format!("Tempo could not launch Windows PowerShell: {error}")),
+    };
+    if let Some(diagnostic) = diagnostic {
+        let _ = std::fs::write(std::env::temp_dir().join("Tempo-Start-Menu.log"), diagnostic);
+    } else {
+        let _ = std::fs::remove_file(std::env::temp_dir().join("Tempo-Start-Menu.log"));
+    }
 }
 '@
 
@@ -70,6 +98,10 @@ $gui = $gui.Remove($matches[0].Index, $matches[0].Length).Insert($matches[0].Ind
 $requiredFragments = @(
     'Tempo desktop macro workspace (1.10.3)',
     "'Tempo.lnk'",
+    '$shortcut.Save()',
+    'Test-Path -LiteralPath $link',
+    '-ExecutionPolicy", "Bypass"',
+    'Tempo-Start-Menu.log',
     'Remove-Item -LiteralPath $_.FullName'
 )
 foreach ($fragment in $requiredFragments) {
