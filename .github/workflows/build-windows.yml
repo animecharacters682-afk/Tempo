@@ -347,6 +347,21 @@ jobs:
           python -m py_compile "$scriptPath"
           python "$scriptPath" workspace/ZyroFlow
 
+      - name: Ensure creator profile macro list is mutable before newest-first sorting
+        shell: pwsh
+        run: |
+          $guiPath = "workspace/ZyroFlow/src/gui.rs"
+          $gui = [IO.File]::ReadAllText($guiPath)
+          $old = '        let items: Vec<Macro> = self.directory.iter()'
+          $new = '        let mut items: Vec<Macro> = self.directory.iter()'
+          $matches = ([regex]::Matches($gui, [regex]::Escape($old))).Count
+          if ($matches -eq 1) {
+            $gui = $gui.Replace($old, $new)
+          } elseif ($matches -ne 0 -or !$gui.Contains($new)) {
+            throw "Could not safely prepare the creator profile macro list for newest-first sorting."
+          }
+          [IO.File]::WriteAllText($guiPath, $gui, [Text.UTF8Encoding]::new($false))
+
       - name: Synchronize locale catalogs after adding recording hotkeys
         shell: pwsh
         env:
