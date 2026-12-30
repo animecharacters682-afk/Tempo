@@ -70,8 +70,41 @@ def main() -> None:
             assert!(!async_state_may_clear_hooked_input(Input::named("Mouse5").unwrap()));
             assert!(async_state_may_clear_hooked_input(Input::named("A").unwrap()));
         }
+
+        #[test]
+        fn keyboard_hook_failure_does_not_disable_mouse_hook() {
+            assert_eq!(hook_availability(false, true, true), (true, true));
+            assert_eq!(hook_availability(false, true, false), (false, true));
+            assert_eq!(hook_availability(true, false, false), (true, false));
+        }
 """
     engine = replace_once(engine, old_test, new_test, "XBUTTON trigger regression test")
+
+    # Install and report the keyboard and mouse hooks independently. A failed keyboard
+    # hook must not prevent Windows side-button triggers from working.
+    engine = replace_once(engine, "    pub fn start() -> bool {", "    pub fn start() -> (bool, bool) {", "hook startup return type")
+    engine = replace_once(engine, "        static HOOKED: OnceLock<bool> = OnceLock::new();", "        static HOOKED: OnceLock<(bool, bool)> = OnceLock::new();", "hook availability cache")
+    engine = replace_once(
+        engine,
+        "                let set = unsafe { SetWindowsHookExW(13, key, module, 0) != 0 && SetWindowsHookExW(14, pointer, module, 0) != 0 };",
+        "                let keyboard_set = unsafe { SetWindowsHookExW(13, key, module, 0) != 0 };\n                let mouse_set = unsafe { SetWindowsHookExW(14, pointer, module, 0) != 0 };",
+        "independent Windows hook installation"
+    )
+    engine = replace_once(engine, "                let _ = tell.send(set);\n", "", "early hook availability reply")
+    engine = replace_once(
+        engine,
+        "                HEARD.store(heard, Relaxed);\n",
+        "                HEARD.store(heard, Relaxed);\n                let availability = hook_availability(keyboard_set, mouse_set, heard);\n                let _ = tell.send(availability);\n",
+        "hook availability reply"
+    )
+    engine = replace_once(engine, "                while (set || heard) &&", "                while (keyboard_set || mouse_set || heard) &&", "hook message loop condition")
+    engine = replace_once(engine, "            told.recv().unwrap_or(false)", "            told.recv().unwrap_or((false, false))", "hook startup fallback")
+    engine = replace_once(
+        engine,
+        "    pub fn start() -> (bool, bool) {",
+        "    fn hook_availability(keyboard_hook: bool, mouse_hook: bool, raw_keyboard: bool) -> (bool, bool) {\n        (keyboard_hook || raw_keyboard, mouse_hook)\n    }\n\n    pub fn start() -> (bool, bool) {",
+        "hook availability helper"
+    )
 
     old_reader = """struct Reader {
     #[cfg(windows)]
@@ -122,6 +155,8 @@ def main() -> None:
         "async_state_may_clear_hooked_input(input)",
         "XBUTTON1/XBUTTON2 are tracked by the low-level mouse hook",
         "xbutton_macro_triggers_trust_the_low_level_hook_state",
+        "keyboard_hook_failure_does_not_disable_mouse_hook",
+        "hook_availability(keyboard_set, mouse_set, heard)",
     ]:
         if required not in engine:
             raise SystemExit(f"XBUTTON trigger fix verification failed: missing {required}")
