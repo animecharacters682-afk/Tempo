@@ -73,6 +73,51 @@ def main() -> None:
 """
     engine = replace_once(engine, old_test, new_test, "XBUTTON trigger regression test")
 
+    old_reader = """struct Reader {
+    #[cfg(windows)]
+    hooked: bool,
+    #[cfg(not(windows))]
+    device: DeviceState,
+    #[cfg(not(windows))]
+    down: (Vec<device_query::Keycode>, Vec<bool>),
+}
+"""
+    new_reader = """struct Reader {
+    #[cfg(windows)]
+    hooked_keyboard: bool,
+    #[cfg(windows)]
+    hooked_mouse: bool,
+    #[cfg(not(windows))]
+    device: DeviceState,
+    #[cfg(not(windows))]
+    down: (Vec<device_query::Keycode>, Vec<bool>),
+}
+"""
+    engine = replace_once(engine, old_reader, new_reader, "separate input hook states")
+
+    old_new = """        #[cfg(windows)]
+        return Some(Reader { hooked: hook::start() });
+"""
+    new_new = """        #[cfg(windows)]
+        return Some({
+            let (hooked_keyboard, hooked_mouse) = hook::start();
+            Reader { hooked_keyboard, hooked_mouse }
+        });
+"""
+    engine = replace_once(engine, old_new, new_new, "reader initialization")
+
+    old_check = """            if self.hooked {
+                let index = input.vk() as usize & 0xFF;
+"""
+    new_check = """            let hooked = match input {
+                Input::Key(_) => self.hooked_keyboard,
+                Input::Mouse(_) => self.hooked_mouse,
+            };
+            if hooked {
+                let index = input.vk() as usize & 0xFF;
+"""
+    engine = replace_once(engine, old_check, new_check, "input state routing")
+
     for required in [
         "async_state_may_clear_hooked_input(input)",
         "XBUTTON1/XBUTTON2 are tracked by the low-level mouse hook",
