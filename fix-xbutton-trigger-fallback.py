@@ -224,30 +224,10 @@ def main() -> None:
 """
     engine = replace_once(engine, old_down_guard, new_down_guard, "hardware input state before synthetic suppression")
 
-    old_held_guard = """    fn is_held(&self, input: Input) -> bool {
-        if synthetic_down(input) { return false; }
-        #[cfg(windows)]
-        return self.is_down(input) || (unsafe { GetAsyncKeyState(input.vk()) }) < 0;
-        #[cfg(not(windows))]
-        self.is_down(input)
-    }
-"""
-    new_held_guard = """    fn is_held(&self, input: Input) -> bool {
-        #[cfg(windows)]
-        let hooked = match input {
-            Input::Key(_) => self.hooked_keyboard,
-            Input::Mouse(_) => self.hooked_mouse,
-        };
-        #[cfg(not(windows))]
-        let hooked = false;
-        if ignore_synthetic_input(synthetic_down(input), hooked) { return false; }
-        #[cfg(windows)]
-        return self.is_down(input) || (unsafe { GetAsyncKeyState(input.vk()) }) < 0;
-        #[cfg(not(windows))]
-        self.is_down(input)
-    }
-"""
-    engine = replace_once(engine, old_held_guard, new_held_guard, "held input synthetic suppression")
+    # Keep is_held()'s synthetic-input guard intact: it also uses GetAsyncKeyState,
+    # which can see Tempo's SendInput events. The hook-backed is_down() check above
+    # is the only place where a trusted physical hook state replaces this guard.
+
 
     for required in [
         "async_state_may_clear_hooked_input(input)",
