@@ -92,6 +92,22 @@ jobs:
           if (!(Test-Path "workspace/ZyroFlow/Cargo.toml")) {
             throw "The ZIP does not contain workspace/ZyroFlow/Cargo.toml."
           }
+      - name: Inspect the original Input Mapper key model
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "workspace/ZyroFlow/src" -Recurse -Filter "*.rs" | ForEach-Object {
+            $file = $_.FullName
+            $lines = [IO.File]::ReadAllLines($file)
+            for ($i = 0; $i -lt $lines.Length; $i++) {
+              if ($lines[$i] -match 'enum Input|impl Input|fn named|fn every|fn vk|Keycode|Dot|Slash|Period|XButton') {
+                $start = [Math]::Max(0, $i - 3)
+                $end = [Math]::Min($lines.Length - 1, $i + 12)
+                Write-Host ("--- {0}:{1} ---" -f $file, ($i + 1))
+                for ($j = $start; $j -le $end; $j++) { Write-Host ("{0}: {1}" -f ($j + 1), $lines[$j]) }
+              }
+            }
+          }
+
       - name: Use the shared Tempo changelog
         shell: pwsh
         run: |
