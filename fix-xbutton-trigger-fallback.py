@@ -80,7 +80,7 @@ def main() -> None:
     ]:
         if required not in engine:
             raise SystemExit(f"XBUTTON trigger fix verification failed: missing {required}")
-    engine_path.write_text(engine, encoding="utf-8", newline="\\n")
+    engine_path.write_text(engine, encoding="utf-8", newline="\n")
     print("Applied Windows Mouse 4/Mouse 5 macro-trigger state fix and regression test.")
 
 if __name__ == "__main__":
