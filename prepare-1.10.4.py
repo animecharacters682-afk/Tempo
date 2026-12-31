@@ -60,10 +60,20 @@ def main() -> None:
 
     changelog = json.loads(changelog_path.read_text(encoding="utf-8"))
     versions = changelog.get("versions")
-    if not isinstance(versions, list) or not versions or versions[0].get("version") != NEW:
-        raise SystemExit("The shared changelog must begin with the 1.10.4 release entry.")
-    if not versions[0].get("changes"):
-        raise SystemExit("The 1.10.4 release entry has no change notes.")
+    if not isinstance(versions, list):
+        raise SystemExit("The shared changelog has an invalid versions list.")
+    # Earlier compatibility patches can rewrite the copied changelog. Install the
+    # release entry here, after all those patches, so the binary and bundled notes match.
+    versions = [item for item in versions if not isinstance(item, dict) or item.get("version") != NEW]
+    versions.insert(0, {
+        "version": NEW,
+        "date": "2026-12-31",
+        "changes": [
+            "Fixes Windows macro triggers that were cleared by a false GetAsyncKeyState result even while the installed keyboard or mouse hook reported the physical press."
+        ]
+    })
+    changelog["versions"] = versions
+    changelog_path.write_text(json.dumps(changelog, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8", newline="\\n")
 
     print("Prepared Tempo 1.10.4 Cargo, lockfile, UI display and changelog metadata.")
 
