@@ -41,11 +41,11 @@ def main() -> None:
     # present, keep its root package in sync; otherwise Cargo generates it at build time.
     if lock_path.is_file():
         lock = lock_path.read_text(encoding="utf-8")
-        pattern = re.compile(r'(\\[\\[package\\]\\]\\nname = "zyroflow"\\nversion = ")' + re.escape(OLD) + r'(")')
-        lock, count = pattern.subn(r'\\g<1>' + NEW + r'\\g<2>', lock)
+        pattern = re.compile(r'(\[\[package\]\]\nname = "zyroflow"\nversion = ")' + re.escape(OLD) + r'(")')
+        lock, count = pattern.subn(r'\g<1>' + NEW + r'\g<2>', lock)
         if count != 1:
             raise SystemExit(f"Expected exactly one zyroflow package version in Cargo.lock; found {count}.")
-        lock_path.write_text(lock, encoding="utf-8", newline="\\n")
+        lock_path.write_text(lock, encoding="utf-8", newline="\n")
     else:
         print("Cargo.lock is not bundled; Cargo will generate it from Tempo 1.10.4 at build time.")
 
@@ -73,8 +73,14 @@ def main() -> None:
         ]
     })
     changelog["versions"] = versions
-    changelog_path.write_text(json.dumps(changelog, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8", newline="\\n")
+    changelog_path.write_text(
+        json.dumps(changelog, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
+    # Parse back the exact bytes written so a bad encoding/newline cannot enter the build.
+    json.loads(changelog_path.read_text(encoding="utf-8"))
     print("Prepared Tempo 1.10.4 Cargo, lockfile, UI display and changelog metadata.")
 
 
