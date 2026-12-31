@@ -29,7 +29,7 @@ def main() -> None:
     changelog_path = project / "changelog.json"
     rust_changelog_path = project / "src" / "changelog.rs"
 
-    for path in (cargo_path, lock_path, changelog_path, rust_changelog_path):
+    for path in (cargo_path, changelog_path, rust_changelog_path):
         if not path.is_file():
             raise SystemExit(f"Required release metadata file is missing: {path}")
 
@@ -37,12 +37,17 @@ def main() -> None:
     cargo = replace_once(cargo, f'version = "{OLD}"', f'version = "{NEW}"', "Cargo.toml package version")
     cargo_path.write_text(cargo, encoding="utf-8", newline="\n")
 
-    lock = lock_path.read_text(encoding="utf-8")
-    pattern = re.compile(r'(\[\[package\]\]\nname = "zyroflow"\nversion = ")' + re.escape(OLD) + r'(")')
-    lock, count = pattern.subn(r'\g<1>' + NEW + r'\g<2>', lock)
-    if count != 1:
-        raise SystemExit(f"Expected exactly one zyroflow package version in Cargo.lock; found {count}.")
-    lock_path.write_text(lock, encoding="utf-8", newline="\n")
+    # The compact source archive intentionally omits Cargo.lock. If a lockfile is
+    # present, keep its root package in sync; otherwise Cargo generates it at build time.
+    if lock_path.is_file():
+        lock = lock_path.read_text(encoding="utf-8")
+        pattern = re.compile(r'(\\[\\[package\\]\\]\\nname = "zyroflow"\\nversion = ")' + re.escape(OLD) + r'(")')
+        lock, count = pattern.subn(r'\\g<1>' + NEW + r'\\g<2>', lock)
+        if count != 1:
+            raise SystemExit(f"Expected exactly one zyroflow package version in Cargo.lock; found {count}.")
+        lock_path.write_text(lock, encoding="utf-8", newline="\\n")
+    else:
+        print("Cargo.lock is not bundled; Cargo will generate it from Tempo 1.10.4 at build time.")
 
     rust_changelog = rust_changelog_path.read_text(encoding="utf-8")
     rust_changelog = replace_once(
