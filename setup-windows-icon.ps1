@@ -123,4 +123,4 @@ if (!$build.Contains('set_icon("assets/tempo.ico")') -or !$build.Contains('set("
     !$build.Contains('set("ProductVersion", version)')) {
     throw "Windows icon/version resource build script verification failed."
 }
-Write-Host "Generated Tempo's T icon and prepared 1.10.3 Windows version resources."
+Write-Host "Generated Tempo's T icon and prepared Windows version resources."

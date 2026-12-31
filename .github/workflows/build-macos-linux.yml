@@ -17,6 +17,7 @@ on:
       - "tempo-onboarding.py"
       - "tempo-1.10.py"
       - "tempo-1.10.3.py.gz.b64"
+      - "prepare-1.10.4.py"
       - "apply-discord-presence.py"
       - "discord-presence.rs.gz.b64"
       - "tempo-1.10.patch.gz.b64"
@@ -400,6 +401,9 @@ jobs:
           python3 -m py_compile "$scriptPath"
           python3 "$scriptPath" workspace/ZyroFlow
 
+      - name: Prepare Tempo 1.10.4 release metadata
+        run: python3 prepare-1.10.4.py workspace/ZyroFlow
+
       - name: Ensure creator profile macro list is mutable before newest-first sorting
         shell: pwsh
         run: |
@@ -455,7 +459,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -q '^version = "1.10.3"$' workspace/ZyroFlow/Cargo.toml
+          grep -q '^version = "1.10.4"$' workspace/ZyroFlow/Cargo.toml
           echo "Building Tempo 1.10 for ${{ matrix.platform }}"
 
       - name: Build Tempo
@@ -482,12 +486,12 @@ jobs:
         working-directory: workspace/ZyroFlow
         run: |
           ./target/${{ matrix.target }}/release/zyroflow --version | tee version.txt
-          grep -q "tempo 1.10.3" version.txt
+          grep -q "tempo 1.10.4" version.txt
 
       - name: Package macOS application
         if: matrix.kind == 'macos'
         env:
-          VERSION: "1.10.3"
+          VERSION: "1.10.4"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
@@ -554,7 +558,7 @@ jobs:
       - name: Package Linux application
         if: matrix.kind == 'linux'
         env:
-          VERSION: "1.10.3"
+          VERSION: "1.10.4"
           ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail

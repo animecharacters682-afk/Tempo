@@ -1,4 +1,4 @@
-name: Publish Tempo 1.10.3 (Windows, macOS, Linux)
+name: Publish Tempo 1.10.4 (Windows, macOS, Linux)
 
 on:
   workflow_run:
@@ -213,7 +213,8 @@ jobs:
           - macOS: Open Tempo-macOS.dmg and move Tempo.app to Applications. This package includes Apple Silicon and Intel binaries.
           - Linux: Extract Tempo-Linux.tar.gz and run ./Tempo/Tempo.
 
-          What's new in Tempo 1.10.3:
+          What's new in Tempo 1.10.4:
+          - Fixes Windows macro triggers by trusting the installed input hook; asynchronous key-state polling is used only when no hook is available.
           - Windows Start Menu shortcut is added automatically, making Tempo searchable from Start.
           - Automatic stable-update checks run at startup and every 30 minutes; users choose when to download and install.
           - Playback Diagnostics records macro input failures and provides a copyable support log.
@@ -230,7 +231,8 @@ jobs:
           - macOS: Tempo-macOS-Intel.dmg is for Intel (x86_64) Macs only. Apple Silicon support is still being verified.
           - Linux: Extract Tempo-Linux.tar.gz and run ./Tempo/Tempo.
 
-          What's new in Tempo 1.10.3:
+          What's new in Tempo 1.10.4:
+          - Fixes Windows macro triggers by trusting the installed input hook; asynchronous key-state polling is used only when no hook is available.
           - Windows Start Menu shortcut is added automatically, making Tempo searchable from Start.
           - Automatic stable-update checks run at startup and every 30 minutes; users choose when to download and install.
           - Playback Diagnostics records macro input failures and provides a copyable support log.
@@ -247,7 +249,8 @@ jobs:
           - Linux: Extract Tempo-Linux.tar.gz and run ./Tempo/Tempo. This package contains the latest verified Tempo updates.
           - macOS: The existing Tempo-macOS-Intel.dmg download is retained from the previous build and has not yet been updated with the latest changes. A replacement will be published only after the Intel Mac build passes.
 
-          What's new in Tempo 1.10.3:
+          What's new in Tempo 1.10.4:
+          - Fixes Windows macro triggers by trusting the installed input hook; asynchronous key-state polling is used only when no hook is available.
           - Windows Start Menu shortcut is added automatically, making Tempo searchable from Start.
           - Automatic stable-update checks run at startup and every 30 minutes; users choose when to download and install.
           - Playback Diagnostics records macro input failures and provides a copyable support log.
@@ -258,13 +261,13 @@ jobs:
           EOF
           fi
 
-      - name: Publish or upgrade the Tempo 1.10.3 release
+      - name: Publish or upgrade the Tempo 1.10.4 release
         if: steps.builds.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.builds.outputs.target_sha }}
           MACOS_MODE: ${{ steps.builds.outputs.macos_mode }}
-          TAG: v1.10.3
+          TAG: v1.10.4
         run: |
           set -euo pipefail
 
@@ -285,7 +288,7 @@ jobs:
             else
               echo "No matching Mac build is verified yet; preserving the existing macOS asset and documenting its older build."
             fi
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Tempo 1.10.3" --notes-file dist/release/RELEASE-NOTES.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Tempo 1.10.4" --notes-file dist/release/RELEASE-NOTES.md
             # Keep the lightweight release tag aligned with the exact source used for these refreshed binaries.
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$SOURCE_SHA" -F force=true
           else
@@ -295,7 +298,7 @@ jobs:
                 dist/release/Tempo-Linux.tar.gz \
                 --repo "$GITHUB_REPOSITORY" \
                 --target "$SOURCE_SHA" \
-                --title "Tempo 1.10.3" \
+                --title "Tempo 1.10.4" \
                 --notes-file dist/release/RELEASE-NOTES.md \
                 --latest
             else
@@ -305,7 +308,7 @@ jobs:
                 dist/release/Tempo-Linux.tar.gz \
                 --repo "$GITHUB_REPOSITORY" \
                 --target "$SOURCE_SHA" \
-                --title "Tempo 1.10.3" \
+                --title "Tempo 1.10.4" \
                 --notes-file dist/release/RELEASE-NOTES.md \
                 --latest
             fi

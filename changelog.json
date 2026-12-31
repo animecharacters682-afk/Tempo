@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "1.10.4",
+      "date": "2026-12-31",
+      "changes": [
+        "Fixes Windows macro triggers that were cleared by a false GetAsyncKeyState result even while the installed keyboard or mouse hook reported the physical press."
+      ]
+    },
+    {
       "version": "1.10.3",
       "date": "2026-12-30",
       "changes": [

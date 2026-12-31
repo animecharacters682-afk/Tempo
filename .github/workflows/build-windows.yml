@@ -20,6 +20,8 @@ on:
       - "tempo-1.10.3.py.gz.b64"
       - "apply-input-mapper-fix.py"
       - "fix-xbutton-trigger-fallback.py"
+      - "fix-hooked-key-state.py"
+      - "prepare-1.10.4.py"
       - "apply-discord-presence.py"
       - "discord-presence.rs.gz.b64"
       - "tempo-1.10.patch.gz.b64"
@@ -172,7 +174,7 @@ jobs:
       - name: Refresh the sign-in and workspace UI; add macOS and Linux device support
         run: python polish-platform.py workspace/ZyroFlow
       - name: Validate Python build patch syntax
-        run: python -m py_compile polish-platform.py discovery-motion.py own-interface.py tempo-1.10.py apply-discord-presence.py apply-input-mapper-fix.py fix-xbutton-trigger-fallback.py
+        run: python -m py_compile polish-platform.py discovery-motion.py own-interface.py tempo-1.10.py apply-discord-presence.py apply-input-mapper-fix.py fix-xbutton-trigger-fallback.py fix-hooked-key-state.py prepare-1.10.4.py
 
  
       - name: Add Discovery card animations and visible download/like totals
@@ -391,6 +393,12 @@ jobs:
       - name: Fix Windows Mouse 4 and Mouse 5 macro trigger state and hook setup
         run: python fix-xbutton-trigger-fallback.py workspace/ZyroFlow
 
+      - name: Trust installed Windows hooks for all macro triggers
+        run: python fix-hooked-key-state.py workspace/ZyroFlow
+
+      - name: Prepare Tempo 1.10.4 release metadata
+        run: python prepare-1.10.4.py workspace/ZyroFlow
+
       - name: Ensure creator profile macro list is mutable before newest-first sorting
         shell: pwsh
         run: |
@@ -416,7 +424,7 @@ jobs:
         shell: pwsh
         run: ./fix-windows-start-menu.ps1 -ProjectPath workspace/ZyroFlow
 
-      - name: Embed Tempo T icon and Windows 1.10.3 version resources
+      - name: Embed Tempo T icon and Windows 1.10.4 version resources
         shell: pwsh
         run: ./setup-windows-icon.ps1 -ProjectPath workspace/ZyroFlow
 
@@ -457,10 +465,10 @@ jobs:
         working-directory: workspace/ZyroFlow
         run: |
           $match = Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"$'
-          if (!$match -or $match.Matches[0].Groups[1].Value -ne "1.10.3") {
-            throw "Expected release version 1.10.3 in Cargo.toml."
+          if (!$match -or $match.Matches[0].Groups[1].Value -ne "1.10.4") {
+            throw "Expected release version 1.10.4 in Cargo.toml."
           }
-          Write-Host "Building Tempo 1.10 (semantic version 1.10.3)"
+          Write-Host "Building Tempo 1.10 (semantic version 1.10.4)"
 
       - name: Archive patched desktop source
         shell: pwsh
@@ -502,8 +510,8 @@ jobs:
           if (!(Test-Path $binary)) { throw "The release executable is missing." }
           $versionOutput = (& $binary --version 2>&1 | Out-String).Trim()
           Write-Host "Version response: $versionOutput"
-          if ($versionOutput -ne "tempo 1.10.3") {
-            throw "Expected the release executable to report tempo 1.10.3, but received: $versionOutput"
+          if ($versionOutput -ne "tempo 1.10.4") {
+            throw "Expected the release executable to report tempo 1.10.4, but received: $versionOutput"
           }
 
       - name: Package Tempo 1.10 portable Windows app

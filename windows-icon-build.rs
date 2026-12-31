@@ -3,13 +3,14 @@ fn main() {
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let version = env!("CARGO_PKG_VERSION");
+        let file_version = format!("{version}.0");
         let mut resource = winres::WindowsResource::new();
         resource
             .set_icon("assets/tempo.ico")
             .set_language(0x0409)
             .set("CompanyName", "ZyroRBX")
             .set("FileDescription", "Tempo desktop macro workspace")
-            .set("FileVersion", "1.10.3.0")
+            .set("FileVersion", &file_version)
             .set("InternalName", "Tempo")
             .set("OriginalFilename", "Tempo.exe")
             .set("ProductName", "Tempo")

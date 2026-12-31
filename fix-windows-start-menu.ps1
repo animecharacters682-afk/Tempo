@@ -55,7 +55,9 @@ $shortcut = $shell.CreateShortcut($link)
 $shortcut.TargetPath = $exe
 $shortcut.WorkingDirectory = Split-Path -LiteralPath $exe -Parent
 $shortcut.IconLocation = "$exe,0"
-$shortcut.Description = 'Tempo desktop macro workspace (1.10.3)'
+$version = $env:TEMPO_START_MENU_VERSION
+if ([string]::IsNullOrWhiteSpace($version)) { throw 'Tempo version was not provided to Start Menu registration.' }
+$shortcut.Description = "Tempo desktop macro workspace ($version)"
 $shortcut.Save()
 if (!(Test-Path -LiteralPath $link)) { throw "Tempo Start Menu shortcut was not created: $link" }
 $verified = $shell.CreateShortcut($link)
@@ -78,6 +80,7 @@ if ([IO.Path]::GetFullPath($verified.TargetPath) -ine [IO.Path]::GetFullPath($ex
     let result = std::process::Command::new(powershell)
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script])
         .env("TEMPO_START_MENU_EXE", executable)
+        .env("TEMPO_START_MENU_VERSION", env!("CARGO_PKG_VERSION"))
         .creation_flags(0x08000000)
         .output();
 
@@ -101,12 +104,13 @@ if ([IO.Path]::GetFullPath($verified.TargetPath) -ine [IO.Path]::GetFullPath($ex
 
 $gui = $gui.Remove($matches[0].Index, $matches[0].Length).Insert($matches[0].Index, $replacement.TrimEnd())
 $requiredFragments = @(
-    'Tempo desktop macro workspace (1.10.3)',
+    '$env:TEMPO_START_MENU_VERSION',
     "'Tempo.lnk'",
     '$shortcut.Save()',
     'Test-Path -LiteralPath $link',
     '-ExecutionPolicy", "Bypass"',
     'Tempo-Start-Menu.log',
+    '.env("TEMPO_START_MENU_VERSION", env!("CARGO_PKG_VERSION"))',
     'Remove-Item -LiteralPath $_.FullName'
 )
 foreach ($fragment in $requiredFragments) {
